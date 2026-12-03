@@ -5,6 +5,10 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "Agent-agnostic persistent memory daemon with efficient compressed storage, search, API, CLI, and local UI"
 
+[[bin]]
+name = "pam"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = { version = "1.0", features = ["backtrace"] }
 axum = "0.7"
