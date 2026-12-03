@@ -155,7 +155,9 @@ async fn main() -> Result<()> {
                         "refusing plain-HTTP network exposure; put PAM behind a TLS reverse proxy or explicitly set PAM_ALLOW_INSECURE_HTTP=1"
                     );
                 }
-                tracing::warn!("plain-HTTP network exposure explicitly enabled; prefer a TLS reverse proxy");
+                tracing::warn!(
+                    "plain-HTTP network exposure explicitly enabled; prefer a TLS reverse proxy"
+                );
             }
             if let Some(token) = auth_token.as_deref() {
                 validate_auth_token(token)?;
@@ -318,7 +320,6 @@ async fn main() -> Result<()> {
     }
     Ok(())
 }
-
 
 fn validate_auth_token(token: &str) -> Result<()> {
     if !token.is_ascii() {

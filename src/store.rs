@@ -748,7 +748,8 @@ fn decode_memory(bytes: &[u8]) -> Result<MemoryRecord> {
 
 fn matches_filters(memory: &MemoryRecord, request: &SearchRequest) -> bool {
     if let (Some(agent), Some(project)) = (request.agent.as_deref(), request.project.as_deref()) {
-        return association_matches(memory, agent, project) && matches_remaining_filters(memory, request);
+        return association_matches(memory, agent, project)
+            && matches_remaining_filters(memory, request);
     }
     if request.agent.as_deref().is_some_and(|agent| {
         memory.agent != agent && !memory.agents.iter().any(|known_agent| known_agent == agent)
