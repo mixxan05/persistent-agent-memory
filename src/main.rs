@@ -306,13 +306,19 @@ async fn main() -> Result<()> {
 }
 
 fn is_loopback_addr(addr: &str) -> bool {
-    if let Ok(socket_addr) = addr.parse::<std::net::SocketAddr>() {
-        return socket_addr.ip().is_loopback();
+    use std::net::ToSocketAddrs;
+
+    let Ok(addresses) = addr.to_socket_addrs() else {
+        return false;
+    };
+    let mut resolved_any = false;
+    for address in addresses {
+        resolved_any = true;
+        if !address.ip().is_loopback() {
+            return false;
+        }
     }
-    addr.starts_with("localhost")
-        || addr.starts_with("127.")
-        || addr.starts_with("[::1]")
-        || addr == "::1"
+    resolved_any
 }
 
 fn read_stdin() -> Result<String> {
@@ -339,4 +345,17 @@ fn default_db_path() -> PathBuf {
         return PathBuf::from(home).join(".local/share/persistent-agent-memory/memory.redb");
     }
     PathBuf::from("memory.redb")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_loopback_addr;
+
+    #[test]
+    fn loopback_detection_uses_resolved_addresses() {
+        assert!(is_loopback_addr("127.0.0.1:4789"));
+        assert!(is_loopback_addr("[::1]:4789"));
+        assert!(!is_loopback_addr("0.0.0.0:4789"));
+        assert!(!is_loopback_addr("127.0.0.1"));
+    }
 }
