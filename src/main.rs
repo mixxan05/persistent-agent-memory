@@ -137,12 +137,21 @@ async fn main() -> Result<()> {
 
     match cli.command {
         Commands::Serve { addr } => {
-            let shared = Arc::new(store);
+            let auth_token = std::env::var("PAM_API_TOKEN")
+                .ok()
+                .map(|token| token.trim().to_string())
+                .filter(|token| !token.is_empty());
+            if !is_loopback_addr(&addr) && auth_token.is_none() {
+                anyhow::bail!(
+                    "refusing to expose PAM beyond loopback without PAM_API_TOKEN; set a token or bind to 127.0.0.1"
+                );
+            }
+            let shared = Arc::new(api::ApiState::new(store, auth_token));
             let optimizer = Arc::clone(&shared);
             tokio::spawn(async move {
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
-                    if let Err(error) = optimizer.optimize() {
+                    if let Err(error) = optimizer.store().optimize() {
                         tracing::warn!(%error, "automatic memory optimization failed");
                     }
                 }
@@ -294,6 +303,16 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn is_loopback_addr(addr: &str) -> bool {
+    if let Ok(socket_addr) = addr.parse::<std::net::SocketAddr>() {
+        return socket_addr.ip().is_loopback();
+    }
+    addr.starts_with("localhost")
+        || addr.starts_with("127.")
+        || addr.starts_with("[::1]")
+        || addr == "::1"
 }
 
 fn read_stdin() -> Result<String> {

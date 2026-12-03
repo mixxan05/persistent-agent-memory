@@ -1,20 +1,36 @@
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, Query, Request, State},
     http::StatusCode,
+    middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use serde::Deserialize;
 use std::sync::Arc;
-use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tower_http::trace::TraceLayer;
 
 use crate::store::MemoryStore;
 use crate::types::*;
 
-pub type SharedStore = Arc<MemoryStore>;
+pub struct ApiState {
+    store: MemoryStore,
+    auth_token: Option<String>,
+}
 
-pub fn router(store: SharedStore) -> Router {
+impl ApiState {
+    pub fn new(store: MemoryStore, auth_token: Option<String>) -> Self {
+        Self { store, auth_token }
+    }
+
+    pub fn store(&self) -> &MemoryStore {
+        &self.store
+    }
+}
+
+pub type SharedState = Arc<ApiState>;
+
+pub fn router(state: SharedState) -> Router {
     Router::new()
         .route("/", get(index))
         .route("/styles.css", get(styles))
@@ -33,9 +49,62 @@ pub fn router(store: SharedStore) -> Router {
         .route("/api/v1/events", get(events))
         .route("/api/v1/export", get(export))
         .route("/api/v1/import", post(import))
-        .with_state(store)
-        .layer(CorsLayer::permissive())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            authorize_request,
+        ))
+        .with_state(state)
         .layer(TraceLayer::new_for_http())
+}
+
+async fn authorize_request(
+    State(state): State<SharedState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if is_public_path(request.uri().path()) || state.auth_token.is_none() {
+        return next.run(request).await;
+    }
+    let expected = state.auth_token.as_deref().unwrap_or_default();
+    let bearer = request
+        .headers()
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    let api_key = request
+        .headers()
+        .get("x-api-key")
+        .and_then(|value| value.to_str().ok());
+    if bearer.is_some_and(|token| constant_time_eq(token, expected))
+        || api_key.is_some_and(|token| constant_time_eq(token, expected))
+    {
+        next.run(request).await
+    } else {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({"error": "missing or invalid API token"})),
+        )
+            .into_response()
+    }
+}
+
+fn is_public_path(path: &str) -> bool {
+    matches!(
+        path,
+        "/" | "/styles.css" | "/app.js" | "/favicon.ico" | "/api/v1/health"
+    )
+}
+
+fn constant_time_eq(left: &str, right: &str) -> bool {
+    let left = left.as_bytes();
+    let right = right.as_bytes();
+    if left.len() != right.len() {
+        return false;
+    }
+    left.iter()
+        .zip(right.iter())
+        .fold(0u8, |difference, (left, right)| difference | (left ^ right))
+        == 0
 }
 
 async fn index() -> Html<&'static str> {
@@ -61,19 +130,19 @@ async fn app_js() -> Response {
         .into_response()
 }
 
-async fn health(State(store): State<SharedStore>) -> Result<Json<serde_json::Value>, ApiError> {
+async fn health(State(state): State<SharedState>) -> Result<Json<serde_json::Value>, ApiError> {
     Ok(Json(serde_json::json!({
         "status": "ok",
-        "database": store.path(),
+        "database": state.store().path(),
         "version": env!("CARGO_PKG_VERSION"),
     })))
 }
 
 async fn create_memory(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     Json(input): Json<NewMemory>,
 ) -> Result<(StatusCode, Json<PutMemoryResult>), ApiError> {
-    let result = store.put(input)?;
+    let result = state.store().put(input)?;
     let status = if result.duplicate {
         StatusCode::OK
     } else {
@@ -89,60 +158,65 @@ struct ListParams {
 }
 
 async fn list_memories(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     Query(params): Query<ListParams>,
 ) -> Result<Json<Vec<MemoryRecord>>, ApiError> {
-    Ok(Json(store.list(
+    Ok(Json(state.store().list(
         params.limit.unwrap_or(50).clamp(1, 500),
         params.include_archived.unwrap_or(false),
     )?))
 }
 
 async fn get_memory(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     Path(id): Path<String>,
 ) -> Result<Json<MemoryRecord>, ApiError> {
-    let memory = store
+    let memory = state
+        .store()
         .get(&id)?
         .ok_or_else(|| anyhow::anyhow!("memory not found: {id}"))?;
     Ok(Json(memory))
 }
 
 async fn archive_memory(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     Path(id): Path<String>,
 ) -> Result<Json<MemoryRecord>, ApiError> {
-    Ok(Json(store.archive(&id, true)?))
+    Ok(Json(state.store().archive(&id, true)?))
 }
 
 async fn feedback(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     Path(id): Path<String>,
     Json(request): Json<FeedbackRequest>,
 ) -> Result<Json<MemoryRecord>, ApiError> {
-    Ok(Json(store.feedback(&id, request.helpful, request.note)?))
+    Ok(Json(state.store().feedback(
+        &id,
+        request.helpful,
+        request.note,
+    )?))
 }
 
 async fn search(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     Json(request): Json<SearchRequest>,
 ) -> Result<Json<Vec<SearchResult>>, ApiError> {
-    Ok(Json(store.search(request)?))
+    Ok(Json(state.store().search(request)?))
 }
 
 async fn context(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     Json(request): Json<ContextRequest>,
 ) -> Result<Json<ContextPack>, ApiError> {
-    Ok(Json(store.context(request)?))
+    Ok(Json(state.store().context(request)?))
 }
 
-async fn stats(State(store): State<SharedStore>) -> Result<Json<MemoryStats>, ApiError> {
-    Ok(Json(store.stats()?))
+async fn stats(State(state): State<SharedState>) -> Result<Json<MemoryStats>, ApiError> {
+    Ok(Json(state.store().stats()?))
 }
 
-async fn optimize(State(store): State<SharedStore>) -> Result<Json<OptimizeReport>, ApiError> {
-    Ok(Json(store.optimize()?))
+async fn optimize(State(state): State<SharedState>) -> Result<Json<OptimizeReport>, ApiError> {
+    Ok(Json(state.store().optimize()?))
 }
 
 #[derive(Debug, Deserialize)]
@@ -152,18 +226,18 @@ struct EventParams {
 }
 
 async fn events(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     Query(params): Query<EventParams>,
 ) -> Result<Json<Vec<MemoryEvent>>, ApiError> {
-    Ok(Json(store.events(
+    Ok(Json(state.store().events(
         params.memory_id.as_deref(),
         params.limit.unwrap_or(100).clamp(1, 1000),
     )?))
 }
 
-async fn export(State(store): State<SharedStore>) -> Result<Response, ApiError> {
+async fn export(State(state): State<SharedState>) -> Result<Response, ApiError> {
     let mut body = String::new();
-    for memory in store.list(usize::MAX, true)? {
+    for memory in state.store().list(usize::MAX, true)? {
         body.push_str(&serde_json::to_string(&memory)?);
         body.push('\n');
     }
@@ -178,10 +252,10 @@ async fn export(State(store): State<SharedStore>) -> Result<Response, ApiError> 
 }
 
 async fn import(
-    State(store): State<SharedStore>,
+    State(state): State<SharedState>,
     body: String,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let imported = store.import_jsonl_str(&body)?;
+    let imported = state.store().import_jsonl_str(&body)?;
     Ok(Json(serde_json::json!({ "imported": imported })))
 }
 

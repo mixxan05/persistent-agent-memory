@@ -27,7 +27,7 @@ cargo test
 cargo run -- serve --addr 127.0.0.1:4789
 ```
 
-Die UI ist danach unter <http://127.0.0.1:4789> erreichbar.
+Die UI ist danach unter <http://127.0.0.1:4789> erreichbar. Cross-Origin-Zugriffe aus fremden Webseiten sind deaktiviert. Wenn der Server bewusst nicht nur auf Loopback laufen soll, ist `PAM_API_TOKEN` Pflicht; Clients senden ihn als `Authorization: Bearer <token>` oder `x-api-key`.
 
 Die Datenbank liegt standardmäßig hier:
 
@@ -160,6 +160,7 @@ Zusätzlich speichert PAM jedes Ereignis in einer append-only Tabelle. Dadurch b
 ## Sicherheit und Grenzen
 
 - Die Datenbank ist aktuell nicht verschlüsselt. Speichere keine Passwörter, Tokens oder privaten Schlüssel. Eine spätere Version sollte Secret-Erkennung und optional verschlüsselte Felder erhalten.
+- Der Standardbind auf `127.0.0.1` behandelt lokale Prozesse als Vertrauensgrenze; sie könnten die lokale Datenbank ohnehin direkt lesen. Für jede nicht-loopback Adresse verweigert PAM den Start ohne `PAM_API_TOKEN`.
 - Die Suche ist lexical/statistisch, noch keine Vektor- oder Embedding-Suche. Dadurch bleibt sie lokal, schnell und klein, erkennt aber semantische Synonyme schwächer.
 - „Automatisch für jeden Agenten“ ist nur so vollständig wie die Integration des jeweiligen Agenten. PAM bietet MCP, HTTP und Stdin-Capture; clientseitige Hooks oder Regeln müssen diese Schnittstellen aufrufen.
 - Mehrere Prozesse sollten nicht gleichzeitig dieselbe `redb`-Datei öffnen. Für parallele Agenten ist der bevorzugte Weg ein laufender `pam serve`-Prozess, während Hooks die HTTP-API nutzen.

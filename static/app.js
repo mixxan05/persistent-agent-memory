@@ -9,11 +9,28 @@ function showToast(message, error = false) {
   showToast.timer = setTimeout(() => toast.classList.remove('visible'), 3400);
 }
 
-async function api(path, options = {}) {
+function authHeaders() {
+  const token = localStorage.getItem('pam_api_token');
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
+async function authorizedFetch(path, options = {}, retry = true) {
   const response = await fetch(path, {
-    headers: { 'content-type': 'application/json', ...(options.headers || {}) },
     ...options,
+    headers: { 'content-type': 'application/json', ...authHeaders(), ...(options.headers || {}) },
   });
+  if (response.status === 401 && retry) {
+    const token = prompt('PAM API token');
+    if (token) {
+      localStorage.setItem('pam_api_token', token.trim());
+      return authorizedFetch(path, options, false);
+    }
+  }
+  return response;
+}
+
+async function api(path, options = {}) {
+  const response = await authorizedFetch(path, options);
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`;
     try {
@@ -182,6 +199,24 @@ memoryList.addEventListener('click', async event => {
       showToast('Feedback gespeichert; Ranking wurde angepasst.');
     }
     loadStats();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+
+
+document.querySelector('#exportLink').addEventListener('click', async event => {
+  event.preventDefault();
+  try {
+    const response = await authorizedFetch('/api/v1/export');
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'pam-export.jsonl';
+    link.click();
+    URL.revokeObjectURL(url);
   } catch (error) {
     showToast(error.message, true);
   }
