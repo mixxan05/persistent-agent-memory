@@ -157,6 +157,9 @@ async fn main() -> Result<()> {
                 }
                 tracing::warn!("plain-HTTP network exposure explicitly enabled; prefer a TLS reverse proxy");
             }
+            if let Some(token) = auth_token.as_deref() {
+                validate_auth_token(token)?;
+            }
             let shared = Arc::new(api::ApiState::new(store, auth_token));
             let optimizer = Arc::clone(&shared);
             tokio::spawn(async move {
@@ -316,6 +319,14 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+
+fn validate_auth_token(token: &str) -> Result<()> {
+    if !token.is_ascii() {
+        anyhow::bail!("PAM_API_TOKEN must contain only ASCII characters because HTTP bearer headers cannot reliably carry Unicode");
+    }
+    Ok(())
+}
+
 fn is_loopback_addr(addr: &str) -> bool {
     use std::net::ToSocketAddrs;
 
@@ -360,7 +371,7 @@ fn default_db_path() -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::is_loopback_addr;
+    use super::{is_loopback_addr, validate_auth_token};
 
     #[test]
     fn loopback_detection_uses_resolved_addresses() {
@@ -368,5 +379,12 @@ mod tests {
         assert!(is_loopback_addr("[::1]:4789"));
         assert!(!is_loopback_addr("0.0.0.0:4789"));
         assert!(!is_loopback_addr("127.0.0.1"));
+    }
+
+    #[test]
+    fn rejects_unicode_api_tokens() {
+        assert!(validate_auth_token("ascii-token").is_ok());
+        let token = format!("b{}ro-token", char::from_u32(0xfc).unwrap());
+        assert!(validate_auth_token(&token).is_err());
     }
 }
