@@ -2,12 +2,8 @@ use persistent_agent_memory::types::{ContextRequest, NewMemory, SearchRequest};
 
 use persistent_agent_memory::MemoryStore;
 
-
-
 fn input(agent: &str, title: &str, content: &str) -> NewMemory {
-
     NewMemory {
-
         agent: agent.to_string(),
 
         project: Some("demo".to_string()),
@@ -27,63 +23,40 @@ fn input(agent: &str, title: &str, content: &str) -> NewMemory {
         confidence: Some(0.9),
 
         source: Some("test".to_string()),
-
     }
-
 }
-
-
 
 #[test]
 
 fn stores_deduplicates_searches_and_builds_context() {
-
     let dir = tempfile::tempdir().unwrap();
 
     let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
 
-
-
     let first = store
-
         .put(input(
-
             "claude",
-
             "Rust linker",
-
             "Use the GNU linker on this Windows machine.",
-
         ))
-
         .unwrap();
 
     assert!(!first.duplicate);
 
     let duplicate = store
-
         .put(input(
-
             "cursor",
-
             "Rust linker",
-
             "Use the GNU linker on this Windows machine.",
-
         ))
-
         .unwrap();
 
     assert!(duplicate.duplicate);
 
     assert_eq!(first.memory.id, duplicate.memory.id);
 
-
-
     let results = store
-
         .search(SearchRequest {
-
             query: Some("windows linker".to_string()),
 
             agent: None,
@@ -97,21 +70,15 @@ fn stores_deduplicates_searches_and_builds_context() {
             limit: Some(5),
 
             include_archived: Some(false),
-
         })
-
         .unwrap();
 
     assert_eq!(results.len(), 1);
 
     assert!(results[0].score > 0.3);
 
-
-
     let pack = store
-
         .context(ContextRequest {
-
             query: "windows linker".to_string(),
 
             agent: None,
@@ -121,23 +88,17 @@ fn stores_deduplicates_searches_and_builds_context() {
             max_items: Some(3),
 
             max_chars: Some(500),
-
         })
-
         .unwrap();
 
     assert_eq!(pack.items.len(), 1);
 
     assert!(pack.items[0].content.contains("GNU linker"));
-
 }
-
-
 
 #[test]
 
 fn feedback_export_import_and_optimize_preserve_memories() {
-
     let dir = tempfile::tempdir().unwrap();
 
     let db = dir.path().join("memory.redb");
@@ -147,28 +108,18 @@ fn feedback_export_import_and_optimize_preserve_memories() {
     let store = MemoryStore::open(&db).unwrap();
 
     let created = store
-
         .put(input(
-
             "codex",
-
             "Prefer German",
-
             "Michael wants answers in German.",
-
         ))
-
         .unwrap();
-
-
 
     let reinforced = store.feedback(&created.memory.id, true, None).unwrap();
 
     assert_eq!(reinforced.helpful_count, 1);
 
     assert!(reinforced.confidence > created.memory.confidence);
-
-
 
     assert_eq!(store.export_jsonl(&export).unwrap(), 1);
 
@@ -182,8 +133,6 @@ fn feedback_export_import_and_optimize_preserve_memories() {
 
     assert_eq!(imported.title, "Prefer German");
 
-
-
     let report = imported_store.optimize().unwrap();
 
     assert_eq!(report.checked_memories, 1);
@@ -193,29 +142,21 @@ fn feedback_export_import_and_optimize_preserve_memories() {
     let events = imported_store.events(Some(&created.memory.id), 10).unwrap();
 
     assert!(events.iter().any(|event| event.action == "imported"));
-
 }
-
-
 
 #[test]
 
 fn negative_feedback_can_archive_without_deleting() {
-
     let dir = tempfile::tempdir().unwrap();
 
     let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
 
     let created = store
-
         .put(input("agent", "Bad memory", "Outdated fact."))
-
         .unwrap();
 
     for _ in 0..3 {
-
         store.feedback(&created.memory.id, false, None).unwrap();
-
     }
 
     let archived = store.get(&created.memory.id).unwrap().unwrap();
@@ -223,9 +164,7 @@ fn negative_feedback_can_archive_without_deleting() {
     assert!(archived.archived);
 
     assert!(store
-
         .search(SearchRequest {
-
             query: Some("outdated".to_string()),
 
             agent: None,
@@ -239,35 +178,24 @@ fn negative_feedback_can_archive_without_deleting() {
             limit: Some(5),
 
             include_archived: Some(false),
-
         })
-
         .unwrap()
-
         .is_empty());
-
 }
-
-
 
 #[test]
 
 fn context_truncates_multibyte_text_without_panicking() {
-
     let dir = tempfile::tempdir().unwrap();
 
     let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
 
     store
-
         .put(input("agent", "Unicode", &"\u{e4}".repeat(500)))
-
         .unwrap();
 
     let pack = store
-
         .context(ContextRequest {
-
             query: "\u{e4}".to_string(),
 
             agent: None,
@@ -277,9 +205,7 @@ fn context_truncates_multibyte_text_without_panicking() {
             max_items: Some(1),
 
             max_chars: Some(256),
-
         })
-
         .unwrap();
 
     assert_eq!(pack.items.len(), 1);
@@ -287,9 +213,7 @@ fn context_truncates_multibyte_text_without_panicking() {
     assert!(pack.items[0].content.chars().count() <= 256);
 
     assert!(pack.items[0].content.ends_with('\u{2026}'));
-
 }
-
 
 #[test]
 fn search_without_lexical_match_returns_no_irrelevant_memories() {
@@ -310,4 +234,44 @@ fn search_without_lexical_match_returns_no_irrelevant_memories() {
         })
         .unwrap();
     assert!(results.is_empty());
+}
+
+#[test]
+fn duplicate_memory_learns_additional_project_and_agent_associations() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+    store
+        .put(input(
+            "claude",
+            "Shared fact",
+            "Use the local memory server.",
+        ))
+        .unwrap();
+    let mut second = input("cursor", "Shared fact", "Use the local memory server.");
+    second.project = Some("other-project".to_string());
+    let duplicate = store.put(second).unwrap();
+    assert!(duplicate.duplicate);
+    assert!(duplicate
+        .memory
+        .agents
+        .iter()
+        .any(|agent| agent == "cursor"));
+    assert!(duplicate
+        .memory
+        .projects
+        .iter()
+        .any(|project| project == "other-project"));
+
+    let results = store
+        .search(SearchRequest {
+            query: Some("memory server".to_string()),
+            agent: Some("cursor".to_string()),
+            project: Some("other-project".to_string()),
+            kind: None,
+            tags: None,
+            limit: Some(5),
+            include_archived: Some(false),
+        })
+        .unwrap();
+    assert_eq!(results.len(), 1);
 }

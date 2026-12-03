@@ -69,13 +69,47 @@ impl MemoryStore {
             value.map(|value| String::from_utf8_lossy(value.value()).to_string())
         };
         if let Some(existing_id) = existing_id {
-            let existing = {
-                let memories = txn.open_table(MEMORIES)?;
+            let mut memories = txn.open_table(MEMORIES)?;
+            let mut existing = {
                 let value = memories
                     .get(existing_id.as_str())?
                     .ok_or_else(|| anyhow!("hash points at missing memory {existing_id}"))?;
                 decode_memory(value.value())?
             };
+            let mut changed = false;
+            if existing.agents.is_empty() {
+                existing.agents.push(existing.agent.clone());
+                changed = true;
+            }
+            if existing.projects.is_empty() {
+                if let Some(project) = existing.project.clone() {
+                    existing.projects.push(project);
+                    changed = true;
+                }
+            }
+            let duplicate_agent = input.agent.trim();
+            if !duplicate_agent.is_empty()
+                && !existing.agents.iter().any(|agent| agent == duplicate_agent)
+            {
+                existing.agents.push(duplicate_agent.to_string());
+                changed = true;
+            }
+            if let Some(project) = clean_optional(input.project.clone()) {
+                if !existing
+                    .projects
+                    .iter()
+                    .any(|existing_project| existing_project == &project)
+                {
+                    existing.projects.push(project);
+                    changed = true;
+                }
+            }
+            if changed {
+                existing.updated_at = Utc::now();
+                let encoded = encode_memory(&existing)?;
+                memories.insert(existing.id.as_str(), encoded.as_slice())?;
+            }
+            drop(memories);
             insert_event_in_txn(
                 &txn,
                 &existing_id,
@@ -98,7 +132,9 @@ impl MemoryStore {
             id: Uuid::new_v4().to_string(),
             hash: hash.clone(),
             agent: clean_required(&input.agent, "agent")?,
-            project: clean_optional(input.project),
+            project: clean_optional(input.project.clone()),
+            agents: vec![clean_required(&input.agent, "agent")?],
+            projects: clean_optional(input.project.clone()).into_iter().collect(),
             session_id: clean_optional(input.session_id),
             kind: input
                 .kind
@@ -307,10 +343,12 @@ impl MemoryStore {
             memories += 1;
             archived += usize::from(memory.archived);
             logical_bytes += memory.title.len() + memory.content.len();
-            agents.insert(memory.agent);
-            if let Some(project) = memory.project {
+            agents.insert(memory.agent.clone());
+            agents.extend(memory.agents.iter().cloned());
+            if let Some(project) = memory.project.clone() {
                 projects.insert(project);
             }
+            projects.extend(memory.projects.iter().cloned());
         }
         let events = count_rows(&read, EVENTS)?;
         let indexed_terms = count_rows(&read, TOKENS)?;
@@ -661,18 +699,18 @@ fn decode_memory(bytes: &[u8]) -> Result<MemoryRecord> {
 }
 
 fn matches_filters(memory: &MemoryRecord, request: &SearchRequest) -> bool {
-    if request
-        .agent
-        .as_deref()
-        .is_some_and(|agent| memory.agent != agent)
-    {
+    if request.agent.as_deref().is_some_and(|agent| {
+        memory.agent != agent && !memory.agents.iter().any(|known_agent| known_agent == agent)
+    }) {
         return false;
     }
-    if request
-        .project
-        .as_deref()
-        .is_some_and(|project| memory.project.as_deref() != Some(project))
-    {
+    if request.project.as_deref().is_some_and(|project| {
+        memory.project.as_deref() != Some(project)
+            && !memory
+                .projects
+                .iter()
+                .any(|known_project| known_project == project)
+    }) {
         return false;
     }
     if request

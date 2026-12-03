@@ -7,6 +7,10 @@ pub struct MemoryRecord {
     pub hash: String,
     pub agent: String,
     pub project: Option<String>,
+    #[serde(default)]
+    pub agents: Vec<String>,
+    #[serde(default)]
+    pub projects: Vec<String>,
     pub session_id: Option<String>,
     pub kind: String,
     pub title: String,
