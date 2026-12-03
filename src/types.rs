@@ -1,6 +1,12 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MemoryAssociation {
+    pub agent: String,
+    pub project: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MemoryRecord {
     pub id: String,
@@ -11,6 +17,8 @@ pub struct MemoryRecord {
     pub agents: Vec<String>,
     #[serde(default)]
     pub projects: Vec<String>,
+    #[serde(default)]
+    pub associations: Vec<MemoryAssociation>,
     pub session_id: Option<String>,
     pub kind: String,
     pub title: String,

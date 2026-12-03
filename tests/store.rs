@@ -307,3 +307,34 @@ fn search_matches_memory_kind() {
         .unwrap();
     assert_eq!(results.len(), 1);
 }
+
+#[test]
+fn paired_agent_project_filters_do_not_cross_associations() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+    let mut first = input("agent-one", "Shared", "shared exact memory");
+    first.project = Some("project-alpha".into());
+    store.put(first).unwrap();
+    let mut duplicate = input("agent-two", "Shared", "shared exact memory");
+    duplicate.project = Some("project-beta".into());
+    assert!(store.put(duplicate).unwrap().duplicate);
+
+    let search = |agent: &str, project: &str| {
+        store
+            .search(SearchRequest {
+                query: Some("shared".into()),
+                agent: Some(agent.into()),
+                project: Some(project.into()),
+                kind: None,
+                tags: None,
+                limit: Some(10),
+                include_archived: Some(false),
+            })
+            .unwrap()
+            .len()
+    };
+    assert_eq!(search("agent-one", "project-alpha"), 1);
+    assert_eq!(search("agent-two", "project-beta"), 1);
+    assert_eq!(search("agent-one", "project-beta"), 0);
+    assert_eq!(search("agent-two", "project-alpha"), 0);
+}

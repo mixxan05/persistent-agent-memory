@@ -87,6 +87,13 @@ impl MemoryStore {
                     changed = true;
                 }
             }
+            if existing.associations.is_empty() {
+                existing.associations.push(MemoryAssociation {
+                    agent: existing.agent.clone(),
+                    project: existing.project.clone(),
+                });
+                changed = true;
+            }
             let duplicate_agent = input.agent.trim();
             if !duplicate_agent.is_empty()
                 && !existing.agents.iter().any(|agent| agent == duplicate_agent)
@@ -94,7 +101,8 @@ impl MemoryStore {
                 existing.agents.push(duplicate_agent.to_string());
                 changed = true;
             }
-            if let Some(project) = clean_optional(input.project.clone()) {
+            let duplicate_project = clean_optional(input.project.clone());
+            if let Some(project) = duplicate_project.clone() {
                 if !existing
                     .projects
                     .iter()
@@ -103,6 +111,19 @@ impl MemoryStore {
                     existing.projects.push(project);
                     changed = true;
                 }
+            }
+            let duplicate_association = MemoryAssociation {
+                agent: duplicate_agent.to_string(),
+                project: duplicate_project,
+            };
+            if !duplicate_agent.is_empty()
+                && !existing
+                    .associations
+                    .iter()
+                    .any(|association| association == &duplicate_association)
+            {
+                existing.associations.push(duplicate_association);
+                changed = true;
             }
             if changed {
                 existing.updated_at = Utc::now();
@@ -135,6 +156,10 @@ impl MemoryStore {
             project: clean_optional(input.project.clone()),
             agents: vec![clean_required(&input.agent, "agent")?],
             projects: clean_optional(input.project.clone()).into_iter().collect(),
+            associations: vec![MemoryAssociation {
+                agent: clean_required(&input.agent, "agent")?,
+                project: clean_optional(input.project.clone()),
+            }],
             session_id: clean_optional(input.session_id),
             kind: input
                 .kind
@@ -722,6 +747,9 @@ fn decode_memory(bytes: &[u8]) -> Result<MemoryRecord> {
 }
 
 fn matches_filters(memory: &MemoryRecord, request: &SearchRequest) -> bool {
+    if let (Some(agent), Some(project)) = (request.agent.as_deref(), request.project.as_deref()) {
+        return association_matches(memory, agent, project) && matches_remaining_filters(memory, request);
+    }
     if request.agent.as_deref().is_some_and(|agent| {
         memory.agent != agent && !memory.agents.iter().any(|known_agent| known_agent == agent)
     }) {
@@ -736,6 +764,19 @@ fn matches_filters(memory: &MemoryRecord, request: &SearchRequest) -> bool {
     }) {
         return false;
     }
+    matches_remaining_filters(memory, request)
+}
+
+fn association_matches(memory: &MemoryRecord, agent: &str, project: &str) -> bool {
+    if memory.associations.is_empty() {
+        return memory.agent == agent && memory.project.as_deref() == Some(project);
+    }
+    memory.associations.iter().any(|association| {
+        association.agent == agent && association.project.as_deref() == Some(project)
+    })
+}
+
+fn matches_remaining_filters(memory: &MemoryRecord, request: &SearchRequest) -> bool {
     if request
         .kind
         .as_deref()
