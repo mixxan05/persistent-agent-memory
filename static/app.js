@@ -9,21 +9,32 @@ function showToast(message, error = false) {
   showToast.timer = setTimeout(() => toast.classList.remove('visible'), 3400);
 }
 
-function authHeaders() {
-  const token = localStorage.getItem('pam_api_token');
-  return token ? { authorization: `Bearer ${token}` } : {};
-}
-
-async function authorizedFetch(path, options = {}, retry = true) {
-  const response = await fetch(path, {
+async function authorizedFetch(path, options = {}) {
+  const requestWithToken = token => fetch(path, {
     ...options,
-    headers: { 'content-type': 'application/json', ...authHeaders(), ...(options.headers || {}) },
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {})
+    },
   });
-  if (response.status === 401 && retry) {
+
+  const savedToken = localStorage.getItem('pam_api_token');
+  let response = await requestWithToken(savedToken);
+  if (response.status !== 401) return response;
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     const token = prompt('PAM API token');
-    if (token) {
-      localStorage.setItem('pam_api_token', token.trim());
-      return authorizedFetch(path, options, false);
+    if (!token) return response;
+    try {
+      const candidateResponse = await requestWithToken(token.trim());
+      if (candidateResponse.status !== 401) {
+        localStorage.setItem('pam_api_token', token.trim());
+        return candidateResponse;
+      }
+      response = candidateResponse;
+    } catch (_) {
+      response = new Response(JSON.stringify({ error: 'invalid API token' }), { status: 401 });
     }
   }
   return response;
