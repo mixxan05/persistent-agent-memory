@@ -88,10 +88,23 @@ impl MemoryStore {
                 }
             }
             if existing.associations.is_empty() {
-                existing.associations.push(MemoryAssociation {
-                    agent: existing.agent.clone(),
-                    project: existing.project.clone(),
-                });
+                let legacy_agents = existing.agents.clone();
+                let legacy_projects: Vec<Option<String>> = if existing.projects.is_empty() {
+                    vec![existing.project.clone()]
+                } else {
+                    existing.projects.iter().cloned().map(Some).collect()
+                };
+                for agent in legacy_agents {
+                    for project in &legacy_projects {
+                        let association = MemoryAssociation {
+                            agent: agent.clone(),
+                            project: project.clone(),
+                        };
+                        if !existing.associations.contains(&association) {
+                            existing.associations.push(association);
+                        }
+                    }
+                }
                 changed = true;
             }
             let duplicate_agent = input.agent.trim();

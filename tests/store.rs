@@ -361,16 +361,25 @@ fn legacy_records_keep_duplicate_agent_project_recall() {
     legacy_store
         .import_jsonl_str(&serde_json::to_string(&legacy).unwrap())
         .unwrap();
-    let results = legacy_store
-        .search(SearchRequest {
-            query: Some("legacy".into()),
-            agent: Some("agent-two".into()),
-            project: Some("project-beta".into()),
-            kind: None,
-            tags: None,
-            limit: Some(10),
-            include_archived: Some(false),
-        })
-        .unwrap();
-    assert_eq!(results.len(), 1);
+    let mut third = input("agent-three", "Legacy", "legacy shared memory");
+    third.project = Some("project-gamma".into());
+    assert!(legacy_store.put(third).unwrap().duplicate);
+
+    let count = |agent: &str, project: &str| {
+        legacy_store
+            .search(SearchRequest {
+                query: Some("legacy".into()),
+                agent: Some(agent.into()),
+                project: Some(project.into()),
+                kind: None,
+                tags: None,
+                limit: Some(10),
+                include_archived: Some(false),
+            })
+            .unwrap()
+            .len()
+    };
+    assert_eq!(count("agent-one", "project-alpha"), 1);
+    assert_eq!(count("agent-two", "project-beta"), 1);
+    assert_eq!(count("agent-three", "project-gamma"), 1);
 }
