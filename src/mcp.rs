@@ -1,0 +1,211 @@
+use anyhow::Result;
+use serde_json::{json, Value};
+use std::io::{BufRead, Write};
+
+use crate::store::MemoryStore;
+use crate::types::{ContextRequest, FeedbackRequest, NewMemory, SearchRequest};
+
+pub fn run_stdio(store: MemoryStore) -> Result<()> {
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout().lock();
+    for line in stdin.lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let message: Value = match serde_json::from_str(&line) {
+            Ok(message) => message,
+            Err(error) => {
+                write_response(
+                    &mut stdout,
+                    json!({
+                        "jsonrpc": "2.0",
+                        "id": null,
+                        "error": {"code": -32700, "message": error.to_string()}
+                    }),
+                )?;
+                continue;
+            }
+        };
+        if message.get("id").is_none() {
+            continue;
+        }
+        let response = handle_message(&store, message);
+        write_response(&mut stdout, response)?;
+    }
+    Ok(())
+}
+
+fn write_response(stdout: &mut impl Write, response: Value) -> Result<()> {
+    serde_json::to_writer(&mut *stdout, &response)?;
+    stdout.write_all(b"\n")?;
+    stdout.flush()?;
+    Ok(())
+}
+
+fn handle_message(store: &MemoryStore, message: Value) -> Value {
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let method = message
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
+    let result = match method {
+        "initialize" => Ok(json!({
+            "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or("2024-11-05"),
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "persistent-agent-memory", "version": env!("CARGO_PKG_VERSION")}
+        })),
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({"tools": tool_descriptions()})),
+        "tools/call" => call_tool(store, params),
+        "resources/list" => Ok(json!({"resources": []})),
+        "prompts/list" => Ok(json!({"prompts": []})),
+        _ => Err(format!("method not found: {method}")),
+    };
+    match result {
+        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+        Err(error) => {
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32603, "message": error}})
+        }
+    }
+}
+
+fn tool_descriptions() -> Value {
+    json!([
+        {
+            "name": "memory_store",
+            "description": "Persist a durable memory for any AI agent. Use for decisions, facts, user preferences, procedures, warnings, and debugging outcomes.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["agent", "title", "content"],
+                "properties": {
+                    "agent": {"type": "string"},
+                    "project": {"type": "string"},
+                    "session_id": {"type": "string"},
+                    "kind": {"type": "string", "enum": ["note", "fact", "decision", "procedure", "transcript", "warning"]},
+                    "title": {"type": "string"},
+                    "content": {"type": "string"},
+                    "tags": {"type": "array", "items": {"type": "string"}},
+                    "importance": {"type": "number", "minimum": 0, "maximum": 1},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+                }
+            }
+        },
+        {
+            "name": "memory_search",
+            "description": "Search persistent memories with adaptive ranking based on relevance, importance, recency, use count, confidence, and feedback.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                    "query": {"type": "string"},
+                    "agent": {"type": "string"},
+                    "project": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50}
+                }
+            }
+        },
+        {
+            "name": "memory_context",
+            "description": "Build a compact context pack for the current task. Call this before planning or editing when prior project knowledge may exist.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                    "query": {"type": "string"},
+                    "agent": {"type": "string"},
+                    "project": {"type": "string"},
+                    "max_items": {"type": "integer", "minimum": 1, "maximum": 50},
+                    "max_chars": {"type": "integer", "minimum": 256, "maximum": 128000}
+                }
+            }
+        },
+        {
+            "name": "memory_feedback",
+            "description": "Reinforce useful memories or weaken wrong memories. Repeated negative feedback archives a memory without deleting audit history.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["id", "helpful"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "helpful": {"type": "boolean"},
+                    "note": {"type": "string"}
+                }
+            }
+        },
+        {
+            "name": "memory_stats",
+            "description": "Inspect storage count, compression ratio, indexed terms, agents, projects, and append-only audit events.",
+            "inputSchema": {"type": "object", "properties": {}}
+        }
+    ])
+}
+
+fn call_tool(store: &MemoryStore, params: Value) -> std::result::Result<Value, String> {
+    let name = params
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or("missing tool name")?;
+    let arguments = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let result = match name {
+        "memory_store" => {
+            let input: NewMemory =
+                serde_json::from_value(arguments).map_err(|error| error.to_string())?;
+            json!(store.put(input).map_err(|error| error.to_string())?)
+        }
+        "memory_search" => {
+            let input: SearchRequest =
+                serde_json::from_value(arguments).map_err(|error| error.to_string())?;
+            json!(store.search(input).map_err(|error| error.to_string())?)
+        }
+        "memory_context" => {
+            let input: ContextRequest =
+                serde_json::from_value(arguments).map_err(|error| error.to_string())?;
+            json!(store.context(input).map_err(|error| error.to_string())?)
+        }
+        "memory_feedback" => {
+            let input: FeedbackRequest =
+                serde_json::from_value(arguments.clone()).map_err(|error| error.to_string())?;
+            let id = arguments
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or("missing id")?;
+            json!(store
+                .feedback(id, input.helpful, input.note)
+                .map_err(|error| error.to_string())?)
+        }
+        "memory_stats" => json!(store.stats().map_err(|error| error.to_string())?),
+        _ => return Err(format!("unknown tool: {name}")),
+    };
+    Ok(json!({
+        "content": [{
+            "type": "text",
+            "text": serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string())
+        }],
+        "structuredContent": result,
+        "isError": false
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_memory_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+        let response = handle_message(
+            &store,
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+        );
+        let tools = response["result"]["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|tool| tool["name"] == "memory_store"));
+        assert!(tools.iter().any(|tool| tool["name"] == "memory_context"));
+    }
+}

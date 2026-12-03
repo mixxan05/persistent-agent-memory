@@ -1,0 +1,1 @@
+Vor jeder nicht-trivialen Aufgabe rufe memory_context mit einer kurzen Beschreibung der Aufgabe auf. Speichere nach abgeschlossener Arbeit wichtige Entscheidungen, Nutzerpräferenzen, Umgebungsfallen, reproduzierbare Lösungen und offene Risiken mit memory_store. Wenn eine Erinnerung falsch oder besonders nützlich war, nutze memory_feedback.

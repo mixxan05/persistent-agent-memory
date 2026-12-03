@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "persistent-agent-memory": {
+      "command": "pam",
+      "args": ["mcp"]
+    }
+  }
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PAM — Persistent Agent Memory</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="icon-brain" viewBox="0 0 24 24"><path d="M9.2 3.5A3.2 3.2 0 0 0 6 6.7c0 .35-.03.7-.08 1.04A4.05 4.05 0 0 0 4 11.5c0 .96.34 1.84.9 2.53A4.1 4.1 0 0 0 6.8 20a4.02 4.02 0 0 0 4.2-3.7V6.7a3.2 3.2 0 0 0-1.8-3.2Zm5.6 0a3.2 3.2 0 0 1 3.2 3.2c0 .35.03.7.08 1.04A4.05 4.05 0 0 1 20 11.5c0 .96-.34 1.84-.9 2.53A4.1 4.1 0 0 1 17.2 20a4.02 4.02 0 0 1-4.2-3.7V6.7a3.2 3.2 0 0 1 1.8-3.2Z"/></symbol>
+    <symbol id="icon-vault" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 4v8h2v-3h4v3h2V8h-2v3H9V8H7Z"/></symbol>
+    <symbol id="icon-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 2 5 5v6c0 5 3.1 8.7 7 11 3.9-2.3 7-6 7-11V5l-7-3Zm-1.2 13.6-3-3 1.4-1.4 1.6 1.6 4-4 1.4 1.4-5.4 5.4Z"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.3 4.3 1.4-1.4-4.3-4.3A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"><svg><use href="#icon-brain"/></svg></div>
+      <div>
+        <h1>Persistent Agent Memory</h1>
+        <p>Lokales, komprimiertes Langzeitgedächtnis für jeden KI-Agenten</p>
+      </div>
+    </div>
+    <div class="status-pill" id="health"><span></span>Verbinde…</div>
+  </header>
+
+  <main>
+    <section class="hero panel">
+      <div>
+        <p class="eyebrow">Agent-agnostisch · lokal · append-only</p>
+        <h2>Erinnerungen einmal speichern, überall wieder nutzen.</h2>
+        <p class="hero-copy">PAM dedupliziert Inhalte, komprimiert sie mit LZ4, indexiert Suchbegriffe und lernt aus Feedback, welche Erinnerungen wichtig werden.</p>
+      </div>
+      <div class="hero-actions">
+        <button class="primary" id="optimizeBtn"><svg><use href="#icon-bolt"/></svg>Index optimieren</button>
+        <a class="ghost" href="/api/v1/export" download="pam-export.jsonl"><svg><use href="#icon-vault"/></svg>Export</a>
+      </div>
+    </section>
+
+    <section class="stats-grid" id="statsGrid">
+      <article class="stat-card"><svg><use href="#icon-brain"/></svg><span>Erinnerungen</span><strong id="statMemories">–</strong></article>
+      <article class="stat-card"><svg><use href="#icon-search"/></svg><span>Indexterme</span><strong id="statTerms">–</strong></article>
+      <article class="stat-card"><svg><use href="#icon-vault"/></svg><span>Kompression</span><strong id="statCompression">–</strong></article>
+      <article class="stat-card"><svg><use href="#icon-shield"/></svg><span>Audit-Events</span><strong id="statEvents">–</strong></article>
+    </section>
+
+    <div class="workspace">
+      <section class="panel capture-panel">
+        <div class="panel-heading">
+          <div class="heading-icon"><svg><use href="#icon-plus"/></svg></div>
+          <div><h3>Erinnerung speichern</h3><p>Wird sofort dedupliziert, komprimiert und indexiert.</p></div>
+        </div>
+        <form id="captureForm">
+          <label>Titel<input name="title" required placeholder="Was soll der Agent wissen?"></label>
+          <label>Inhalt<textarea name="content" required rows="7" placeholder="Fakten, Entscheidungen, Präferenzen, Debugging-Wissen …"></textarea></label>
+          <div class="two-col">
+            <label>Agent<input name="agent" value="manual" required></label>
+            <label>Projekt<input name="project" placeholder="optional"></label>
+          </div>
+          <div class="two-col">
+            <label>Art<select name="kind"><option>note</option><option>fact</option><option>decision</option><option>procedure</option><option>transcript</option><option>warning</option></select></label>
+            <label>Tags<input name="tags" placeholder="rust, godot, setup"></label>
+          </div>
+          <button class="primary full" type="submit"><svg><use href="#icon-plus"/></svg>Speichern</button>
+        </form>
+      </section>
+
+      <section class="panel memories-panel">
+        <div class="panel-heading">
+          <div class="heading-icon"><svg><use href="#icon-search"/></svg></div>
+          <div><h3>Suchen und abrufen</h3><p>Ranking kombiniert Treffer, Wichtigkeit, Aktualität und Feedback.</p></div>
+        </div>
+        <form class="searchbar" id="searchForm">
+          <input id="searchInput" placeholder="Erinnerungen durchsuchen …" autocomplete="off">
+          <button class="primary" type="submit"><svg><use href="#icon-search"/></svg>Suchen</button>
+        </form>
+        <div class="memory-list" id="memoryList"><div class="empty">Noch keine Suche ausgeführt.</div></div>
+      </section>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
