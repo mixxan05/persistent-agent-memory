@@ -414,7 +414,14 @@ impl MemoryStore {
 
     pub fn import_jsonl(&self, input: impl AsRef<Path>) -> Result<usize> {
         let file = fs::File::open(input.as_ref())?;
-        let reader = BufReader::new(file);
+        self.import_jsonl_reader(BufReader::new(file))
+    }
+
+    pub fn import_jsonl_str(&self, input: &str) -> Result<usize> {
+        self.import_jsonl_reader(BufReader::new(input.as_bytes()))
+    }
+
+    fn import_jsonl_reader(&self, reader: impl BufRead) -> Result<usize> {
         let mut imported = 0usize;
         for line in reader.lines() {
             let line = line?;

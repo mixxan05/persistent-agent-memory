@@ -8,7 +8,6 @@ use axum::{
 use serde::Deserialize;
 use std::sync::Arc;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
-use uuid::Uuid;
 
 use crate::store::MemoryStore;
 use crate::types::*;
@@ -182,11 +181,8 @@ async fn import(
     State(store): State<SharedStore>,
     body: String,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let path = std::env::temp_dir().join(format!("pam-import-{}.jsonl", Uuid::new_v4()));
-    std::fs::write(&path, body)?;
-    let imported = store.import_jsonl(&path);
-    let _ = std::fs::remove_file(&path);
-    Ok(Json(serde_json::json!({ "imported": imported? })))
+    let imported = store.import_jsonl_str(&body)?;
+    Ok(Json(serde_json::json!({ "imported": imported })))
 }
 
 pub struct ApiError(anyhow::Error);
