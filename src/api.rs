@@ -35,6 +35,8 @@ pub fn router(state: SharedState) -> Router {
         .route("/", get(index))
         .route("/styles.css", get(styles))
         .route("/app.js", get(app_js))
+        .route("/favicon.svg", get(favicon))
+        .route("/favicon.ico", get(favicon))
         .route("/api/v1/health", get(health))
         .route("/api/v1/memories", post(create_memory).get(list_memories))
         .route(
@@ -91,7 +93,7 @@ async fn authorize_request(
 fn is_public_path(path: &str) -> bool {
     matches!(
         path,
-        "/" | "/styles.css" | "/app.js" | "/favicon.ico" | "/api/v1/health"
+        "/" | "/styles.css" | "/app.js" | "/favicon.svg" | "/favicon.ico" | "/api/v1/health"
     )
 }
 
@@ -115,6 +117,14 @@ async fn styles() -> Response {
     (
         [(axum::http::header::CONTENT_TYPE, "text/css; charset=utf-8")],
         include_str!("../static/styles.css"),
+    )
+        .into_response()
+}
+
+async fn favicon() -> Response {
+    (
+        [(axum::http::header::CONTENT_TYPE, "image/svg+xml")],
+        include_str!("../static/favicon.svg"),
     )
         .into_response()
 }
