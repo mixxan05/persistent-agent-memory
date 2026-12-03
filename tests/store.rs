@@ -353,7 +353,8 @@ fn legacy_records_keep_duplicate_agent_project_recall() {
     let export_path = dir.path().join("export.jsonl");
     store.export_jsonl(&export_path).unwrap();
     let exported = std::fs::read_to_string(export_path).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(exported.lines().next().unwrap()).unwrap();
+    let mut legacy: serde_json::Value =
+        serde_json::from_str(exported.lines().next().unwrap()).unwrap();
     legacy.as_object_mut().unwrap().remove("associations");
 
     let legacy_store = MemoryStore::open(dir.path().join("legacy.redb")).unwrap();
