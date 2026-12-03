@@ -204,12 +204,9 @@ impl MemoryStore {
     }
 
     pub fn archive(&self, id: &str, archived: bool) -> Result<MemoryRecord> {
-        let mut record = self
-            .get(id)?
-            .ok_or_else(|| anyhow!("memory not found: {id}"))?;
-        record.archived = archived;
-        record.updated_at = Utc::now();
-        self.replace_record(&record)?;
+        let record = self.update_record(id, |record| {
+            record.archived = archived;
+        })?;
         self.append_event(
             id,
             if archived { "archived" } else { "unarchived" },
@@ -300,21 +297,19 @@ impl MemoryStore {
     }
 
     pub fn feedback(&self, id: &str, helpful: bool, note: Option<String>) -> Result<MemoryRecord> {
-        let mut record = self
-            .get(id)?
-            .ok_or_else(|| anyhow!("memory not found: {id}"))?;
-        if helpful {
-            record.helpful_count = record.helpful_count.saturating_add(1);
-            record.confidence = (record.confidence + 0.03).clamp(0.0, 1.0);
-        } else {
-            record.unhelpful_count = record.unhelpful_count.saturating_add(1);
-            record.confidence = (record.confidence - 0.08).clamp(0.0, 1.0);
-            if record.unhelpful_count >= 3 && record.unhelpful_count > record.helpful_count * 2 {
-                record.archived = true;
+        let record = self.update_record(id, |record| {
+            if helpful {
+                record.helpful_count = record.helpful_count.saturating_add(1);
+                record.confidence = (record.confidence + 0.03).clamp(0.0, 1.0);
+            } else {
+                record.unhelpful_count = record.unhelpful_count.saturating_add(1);
+                record.confidence = (record.confidence - 0.08).clamp(0.0, 1.0);
+                if record.unhelpful_count >= 3 && record.unhelpful_count > record.helpful_count * 2
+                {
+                    record.archived = true;
+                }
             }
-        }
-        record.updated_at = Utc::now();
-        self.replace_record(&record)?;
+        })?;
         self.append_event(
             id,
             if helpful {
@@ -523,15 +518,28 @@ impl MemoryStore {
         Ok(())
     }
 
-    fn replace_record(&self, record: &MemoryRecord) -> Result<()> {
-        let encoded = encode_memory(record)?;
+    fn update_record(
+        &self,
+        id: &str,
+        update: impl FnOnce(&mut MemoryRecord),
+    ) -> Result<MemoryRecord> {
         let txn = self.db.begin_write()?;
-        {
+        let record = {
             let mut table = txn.open_table(MEMORIES)?;
-            table.insert(record.id.as_str(), encoded.as_slice())?;
-        }
+            let mut record = {
+                let value = table
+                    .get(id)?
+                    .ok_or_else(|| anyhow!("memory not found: {id}"))?;
+                decode_memory(value.value())?
+            };
+            update(&mut record);
+            record.updated_at = Utc::now();
+            let encoded = encode_memory(&record)?;
+            table.insert(id, encoded.as_slice())?;
+            record
+        };
         txn.commit()?;
-        Ok(())
+        Ok(record)
     }
 
     fn insert_existing(&self, record: MemoryRecord) -> Result<()> {
