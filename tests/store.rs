@@ -123,3 +123,24 @@ fn negative_feedback_can_archive_without_deleting() {
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn context_truncates_multibyte_text_without_panicking() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+    store
+        .put(input("agent", "Unicode", &"ä".repeat(500)))
+        .unwrap();
+    let pack = store
+        .context(ContextRequest {
+            query: "ä".to_string(),
+            agent: None,
+            project: Some("demo".to_string()),
+            max_items: Some(1),
+            max_chars: Some(256),
+        })
+        .unwrap();
+    assert_eq!(pack.items.len(), 1);
+    assert!(pack.items[0].content.chars().count() <= 256);
+    assert!(pack.items[0].content.ends_with('…'));
+}
