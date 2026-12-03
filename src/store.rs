@@ -770,7 +770,11 @@ fn matches_filters(memory: &MemoryRecord, request: &SearchRequest) -> bool {
 
 fn association_matches(memory: &MemoryRecord, agent: &str, project: &str) -> bool {
     if memory.associations.is_empty() {
-        return memory.agent == agent && memory.project.as_deref() == Some(project);
+        // Legacy rows only stored independent agent/project facets, so preserve their prior recall semantics.
+        let agent_known = memory.agent == agent || memory.agents.iter().any(|known| known == agent);
+        let project_known = memory.project.as_deref() == Some(project)
+            || memory.projects.iter().any(|known| known == project);
+        return agent_known && project_known;
     }
     memory.associations.iter().any(|association| {
         association.agent == agent && association.project.as_deref() == Some(project)

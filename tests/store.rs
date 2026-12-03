@@ -338,3 +338,38 @@ fn paired_agent_project_filters_do_not_cross_associations() {
     assert_eq!(search("agent-one", "project-beta"), 0);
     assert_eq!(search("agent-two", "project-alpha"), 0);
 }
+
+#[test]
+fn legacy_records_keep_duplicate_agent_project_recall() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+    let mut first = input("agent-one", "Legacy", "legacy shared memory");
+    first.project = Some("project-alpha".into());
+    store.put(first).unwrap();
+    let mut duplicate = input("agent-two", "Legacy", "legacy shared memory");
+    duplicate.project = Some("project-beta".into());
+    store.put(duplicate).unwrap();
+
+    let export_path = dir.path().join("export.jsonl");
+    store.export_jsonl(&export_path).unwrap();
+    let exported = std::fs::read_to_string(export_path).unwrap();
+    let mut legacy: serde_json::Value = serde_json::from_str(exported.lines().next().unwrap()).unwrap();
+    legacy.as_object_mut().unwrap().remove("associations");
+
+    let legacy_store = MemoryStore::open(dir.path().join("legacy.redb")).unwrap();
+    legacy_store
+        .import_jsonl_str(&serde_json::to_string(&legacy).unwrap())
+        .unwrap();
+    let results = legacy_store
+        .search(SearchRequest {
+            query: Some("legacy".into()),
+            agent: Some("agent-two".into()),
+            project: Some("project-beta".into()),
+            kind: None,
+            tags: None,
+            limit: Some(10),
+            include_archived: Some(false),
+        })
+        .unwrap();
+    assert_eq!(results.len(), 1);
+}
