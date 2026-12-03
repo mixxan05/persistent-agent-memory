@@ -27,7 +27,7 @@ cargo test
 cargo run -- serve --addr 127.0.0.1:4789
 ```
 
-Die UI ist danach unter <http://127.0.0.1:4789> erreichbar. Cross-Origin-Zugriffe aus fremden Webseiten sind deaktiviert. Wenn der Server bewusst nicht nur auf Loopback laufen soll, ist `PAM_API_TOKEN` Pflicht; Clients senden ihn als `Authorization: Bearer <token>` oder `x-api-key`.
+Die UI ist danach unter <http://127.0.0.1:4789> erreichbar. Cross-Origin-Zugriffe aus fremden Webseiten sind deaktiviert. Wenn der Server bewusst nicht nur auf Loopback laufen soll, ist `PAM_API_TOKEN` Pflicht; Clients senden ihn als `Authorization: Bearer <token>` oder `x-api-key`. Da PAM selbst nur HTTP spricht, sollte Netzwerkzugriff über einen TLS-Reverse-Proxy laufen. Direkter Klartext-Netzwerkbetrieb ist zusätzlich nur mit dem ausdrücklichen Opt-in `PAM_ALLOW_INSECURE_HTTP=1` möglich.
 
 Die Datenbank liegt standardmäßig hier:
 

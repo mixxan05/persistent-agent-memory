@@ -141,10 +141,21 @@ async fn main() -> Result<()> {
                 .ok()
                 .map(|token| token.trim().to_string())
                 .filter(|token| !token.is_empty());
-            if !is_loopback_addr(&addr) && auth_token.is_none() {
-                anyhow::bail!(
-                    "refusing to expose PAM beyond loopback without PAM_API_TOKEN; set a token or bind to 127.0.0.1"
-                );
+            if !is_loopback_addr(&addr) {
+                if auth_token.is_none() {
+                    anyhow::bail!(
+                        "refusing to expose PAM beyond loopback without PAM_API_TOKEN; set a token or bind to 127.0.0.1"
+                    );
+                }
+                let insecure_http_allowed = std::env::var("PAM_ALLOW_INSECURE_HTTP")
+                    .ok()
+                    .is_some_and(|value| matches!(value.as_str(), "1" | "true" | "yes"));
+                if !insecure_http_allowed {
+                    anyhow::bail!(
+                        "refusing plain-HTTP network exposure; put PAM behind a TLS reverse proxy or explicitly set PAM_ALLOW_INSECURE_HTTP=1"
+                    );
+                }
+                tracing::warn!("plain-HTTP network exposure explicitly enabled; prefer a TLS reverse proxy");
             }
             let shared = Arc::new(api::ApiState::new(store, auth_token));
             let optimizer = Arc::clone(&shared);
