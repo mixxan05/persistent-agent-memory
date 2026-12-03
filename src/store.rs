@@ -371,8 +371,16 @@ impl MemoryStore {
 
     pub fn optimize(&self) -> Result<OptimizeReport> {
         let started = Instant::now();
-        let records = self.scan(true)?;
         let txn = self.db.begin_write()?;
+        let records = {
+            let memories = txn.open_table(MEMORIES)?;
+            let mut records = Vec::new();
+            for row in memories.iter()? {
+                let (_, value) = row?;
+                records.push(decode_memory(value.value())?);
+            }
+            records
+        };
         {
             let mut tokens = txn.open_table(TOKENS)?;
             let mut keys = Vec::new();
