@@ -125,7 +125,8 @@ async function loadRecent() {
 
 document.querySelector('#captureForm').addEventListener('submit', async event => {
   event.preventDefault();
-  const form = new FormData(event.currentTarget);
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
   const payload = {
     title: form.get('title'),
     content: form.get('content'),
@@ -140,8 +141,8 @@ document.querySelector('#captureForm').addEventListener('submit', async event =>
   try {
     const result = await api('/api/v1/memories', { method: 'POST', body: JSON.stringify(payload) });
     showToast(result.duplicate ? 'Doppelte Erinnerung erkannt und verknüpft.' : 'Erinnerung gespeichert.');
-    event.currentTarget.reset();
-    event.currentTarget.elements.agent.value = 'manual';
+    formElement.reset();
+    formElement.elements.agent.value = 'manual';
     await Promise.all([loadStats(), loadRecent()]);
   } catch (error) {
     showToast(error.message, true);
