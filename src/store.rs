@@ -240,11 +240,11 @@ impl MemoryStore {
                 break;
             }
             let mut content = result.memory.content.clone();
-            if content.len() > remaining {
-                content.truncate(remaining.saturating_sub(1));
+            if content.chars().count() > remaining {
+                content = content.chars().take(remaining.saturating_sub(1)).collect();
                 content.push('…');
             }
-            total_chars += content.len();
+            total_chars += content.chars().count();
             items.push(ContextItem {
                 id: result.memory.id,
                 title: result.memory.title,
