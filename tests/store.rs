@@ -1,146 +1,313 @@
-use persistent_agent_memory::types::{ContextRequest, NewMemory, SearchRequest};
-use persistent_agent_memory::MemoryStore;
-
-fn input(agent: &str, title: &str, content: &str) -> NewMemory {
-    NewMemory {
-        agent: agent.to_string(),
-        project: Some("demo".to_string()),
-        session_id: Some("session".to_string()),
-        kind: Some("fact".to_string()),
-        title: title.to_string(),
-        content: content.to_string(),
-        tags: Some(vec!["rust".to_string(), "memory".to_string()]),
-        importance: Some(0.8),
-        confidence: Some(0.9),
-        source: Some("test".to_string()),
-    }
-}
-
-#[test]
-fn stores_deduplicates_searches_and_builds_context() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
-
-    let first = store
-        .put(input(
-            "claude",
-            "Rust linker",
-            "Use the GNU linker on this Windows machine.",
-        ))
-        .unwrap();
-    assert!(!first.duplicate);
-    let duplicate = store
-        .put(input(
-            "cursor",
-            "Rust linker",
-            "Use the GNU linker on this Windows machine.",
-        ))
-        .unwrap();
-    assert!(duplicate.duplicate);
-    assert_eq!(first.memory.id, duplicate.memory.id);
-
-    let results = store
-        .search(SearchRequest {
-            query: Some("windows linker".to_string()),
-            agent: None,
-            project: Some("demo".to_string()),
-            kind: None,
-            tags: None,
-            limit: Some(5),
-            include_archived: Some(false),
-        })
-        .unwrap();
-    assert_eq!(results.len(), 1);
-    assert!(results[0].score > 0.3);
-
-    let pack = store
-        .context(ContextRequest {
-            query: "windows linker".to_string(),
-            agent: None,
-            project: Some("demo".to_string()),
-            max_items: Some(3),
-            max_chars: Some(500),
-        })
-        .unwrap();
-    assert_eq!(pack.items.len(), 1);
-    assert!(pack.items[0].content.contains("GNU linker"));
-}
-
-#[test]
-fn feedback_export_import_and_optimize_preserve_memories() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("memory.redb");
-    let export = dir.path().join("export.jsonl");
-    let store = MemoryStore::open(&db).unwrap();
-    let created = store
-        .put(input(
-            "codex",
-            "Prefer German",
-            "Michael wants answers in German.",
-        ))
-        .unwrap();
-
-    let reinforced = store.feedback(&created.memory.id, true, None).unwrap();
-    assert_eq!(reinforced.helpful_count, 1);
-    assert!(reinforced.confidence > created.memory.confidence);
-
-    assert_eq!(store.export_jsonl(&export).unwrap(), 1);
-    let imported_db = dir.path().join("imported.redb");
-    let imported_store = MemoryStore::open(&imported_db).unwrap();
-    assert_eq!(imported_store.import_jsonl(&export).unwrap(), 1);
-    let imported = imported_store.get(&created.memory.id).unwrap().unwrap();
-    assert_eq!(imported.title, "Prefer German");
-
-    let report = imported_store.optimize().unwrap();
-    assert_eq!(report.checked_memories, 1);
-    assert!(report.rebuilt_terms > 0);
-    let events = imported_store.events(Some(&created.memory.id), 10).unwrap();
-    assert!(events.iter().any(|event| event.action == "imported"));
-}
-
-#[test]
-fn negative_feedback_can_archive_without_deleting() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
-    let created = store
-        .put(input("agent", "Bad memory", "Outdated fact."))
-        .unwrap();
-    for _ in 0..3 {
-        store.feedback(&created.memory.id, false, None).unwrap();
-    }
-    let archived = store.get(&created.memory.id).unwrap().unwrap();
-    assert!(archived.archived);
-    assert!(store
-        .search(SearchRequest {
-            query: Some("outdated".to_string()),
-            agent: None,
-            project: None,
-            kind: None,
-            tags: None,
-            limit: Some(5),
-            include_archived: Some(false),
-        })
-        .unwrap()
-        .is_empty());
-}
-
-#[test]
-fn context_truncates_multibyte_text_without_panicking() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
-    store
-        .put(input("agent", "Unicode", &"\u{e4}".repeat(500)))
-        .unwrap();
-    let pack = store
-        .context(ContextRequest {
-            query: "\u{e4}".to_string(),
-            agent: None,
-            project: Some("demo".to_string()),
-            max_items: Some(1),
-            max_chars: Some(256),
-        })
-        .unwrap();
-    assert_eq!(pack.items.len(), 1);
-    assert!(pack.items[0].content.chars().count() <= 256);
-    assert!(pack.items[0].content.ends_with('\u{2026}'));
-}
+use persistent_agent_memory::types::{ContextRequest, NewMemory, SearchRequest};
+
+use persistent_agent_memory::MemoryStore;
+
+
+
+fn input(agent: &str, title: &str, content: &str) -> NewMemory {
+
+    NewMemory {
+
+        agent: agent.to_string(),
+
+        project: Some("demo".to_string()),
+
+        session_id: Some("session".to_string()),
+
+        kind: Some("fact".to_string()),
+
+        title: title.to_string(),
+
+        content: content.to_string(),
+
+        tags: Some(vec!["rust".to_string(), "memory".to_string()]),
+
+        importance: Some(0.8),
+
+        confidence: Some(0.9),
+
+        source: Some("test".to_string()),
+
+    }
+
+}
+
+
+
+#[test]
+
+fn stores_deduplicates_searches_and_builds_context() {
+
+    let dir = tempfile::tempdir().unwrap();
+
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+
+
+
+    let first = store
+
+        .put(input(
+
+            "claude",
+
+            "Rust linker",
+
+            "Use the GNU linker on this Windows machine.",
+
+        ))
+
+        .unwrap();
+
+    assert!(!first.duplicate);
+
+    let duplicate = store
+
+        .put(input(
+
+            "cursor",
+
+            "Rust linker",
+
+            "Use the GNU linker on this Windows machine.",
+
+        ))
+
+        .unwrap();
+
+    assert!(duplicate.duplicate);
+
+    assert_eq!(first.memory.id, duplicate.memory.id);
+
+
+
+    let results = store
+
+        .search(SearchRequest {
+
+            query: Some("windows linker".to_string()),
+
+            agent: None,
+
+            project: Some("demo".to_string()),
+
+            kind: None,
+
+            tags: None,
+
+            limit: Some(5),
+
+            include_archived: Some(false),
+
+        })
+
+        .unwrap();
+
+    assert_eq!(results.len(), 1);
+
+    assert!(results[0].score > 0.3);
+
+
+
+    let pack = store
+
+        .context(ContextRequest {
+
+            query: "windows linker".to_string(),
+
+            agent: None,
+
+            project: Some("demo".to_string()),
+
+            max_items: Some(3),
+
+            max_chars: Some(500),
+
+        })
+
+        .unwrap();
+
+    assert_eq!(pack.items.len(), 1);
+
+    assert!(pack.items[0].content.contains("GNU linker"));
+
+}
+
+
+
+#[test]
+
+fn feedback_export_import_and_optimize_preserve_memories() {
+
+    let dir = tempfile::tempdir().unwrap();
+
+    let db = dir.path().join("memory.redb");
+
+    let export = dir.path().join("export.jsonl");
+
+    let store = MemoryStore::open(&db).unwrap();
+
+    let created = store
+
+        .put(input(
+
+            "codex",
+
+            "Prefer German",
+
+            "Michael wants answers in German.",
+
+        ))
+
+        .unwrap();
+
+
+
+    let reinforced = store.feedback(&created.memory.id, true, None).unwrap();
+
+    assert_eq!(reinforced.helpful_count, 1);
+
+    assert!(reinforced.confidence > created.memory.confidence);
+
+
+
+    assert_eq!(store.export_jsonl(&export).unwrap(), 1);
+
+    let imported_db = dir.path().join("imported.redb");
+
+    let imported_store = MemoryStore::open(&imported_db).unwrap();
+
+    assert_eq!(imported_store.import_jsonl(&export).unwrap(), 1);
+
+    let imported = imported_store.get(&created.memory.id).unwrap().unwrap();
+
+    assert_eq!(imported.title, "Prefer German");
+
+
+
+    let report = imported_store.optimize().unwrap();
+
+    assert_eq!(report.checked_memories, 1);
+
+    assert!(report.rebuilt_terms > 0);
+
+    let events = imported_store.events(Some(&created.memory.id), 10).unwrap();
+
+    assert!(events.iter().any(|event| event.action == "imported"));
+
+}
+
+
+
+#[test]
+
+fn negative_feedback_can_archive_without_deleting() {
+
+    let dir = tempfile::tempdir().unwrap();
+
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+
+    let created = store
+
+        .put(input("agent", "Bad memory", "Outdated fact."))
+
+        .unwrap();
+
+    for _ in 0..3 {
+
+        store.feedback(&created.memory.id, false, None).unwrap();
+
+    }
+
+    let archived = store.get(&created.memory.id).unwrap().unwrap();
+
+    assert!(archived.archived);
+
+    assert!(store
+
+        .search(SearchRequest {
+
+            query: Some("outdated".to_string()),
+
+            agent: None,
+
+            project: None,
+
+            kind: None,
+
+            tags: None,
+
+            limit: Some(5),
+
+            include_archived: Some(false),
+
+        })
+
+        .unwrap()
+
+        .is_empty());
+
+}
+
+
+
+#[test]
+
+fn context_truncates_multibyte_text_without_panicking() {
+
+    let dir = tempfile::tempdir().unwrap();
+
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+
+    store
+
+        .put(input("agent", "Unicode", &"\u{e4}".repeat(500)))
+
+        .unwrap();
+
+    let pack = store
+
+        .context(ContextRequest {
+
+            query: "\u{e4}".to_string(),
+
+            agent: None,
+
+            project: Some("demo".to_string()),
+
+            max_items: Some(1),
+
+            max_chars: Some(256),
+
+        })
+
+        .unwrap();
+
+    assert_eq!(pack.items.len(), 1);
+
+    assert!(pack.items[0].content.chars().count() <= 256);
+
+    assert!(pack.items[0].content.ends_with('\u{2026}'));
+
+}
+
+
+#[test]
+fn search_without_lexical_match_returns_no_irrelevant_memories() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+    store
+        .put(input("agent", "Rust linker", "Use the GNU linker."))
+        .unwrap();
+    let results = store
+        .search(SearchRequest {
+            query: Some("completely unrelated quantum topic".to_string()),
+            agent: None,
+            project: None,
+            kind: None,
+            tags: None,
+            limit: Some(5),
+            include_archived: Some(false),
+        })
+        .unwrap();
+    assert!(results.is_empty());
+}

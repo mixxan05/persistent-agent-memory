@@ -199,7 +199,7 @@ impl MemoryStore {
                 continue;
             }
             let (score, matched) = score_memory(&memory, &query_tokens, &query, now);
-            if query_tokens.is_empty() || score > 0.08 {
+            if query_tokens.is_empty() || (!matched.is_empty() && score > 0.08) {
                 results.push(SearchResult {
                     memory,
                     score,
