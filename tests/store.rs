@@ -275,3 +275,35 @@ fn duplicate_memory_learns_additional_project_and_agent_associations() {
         .unwrap();
     assert_eq!(results.len(), 1);
 }
+
+#[test]
+fn search_matches_memory_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+    store
+        .put(NewMemory {
+            agent: "tester".into(),
+            project: None,
+            session_id: None,
+            kind: Some("decision".into()),
+            title: "Speicherformat".into(),
+            content: "Redb bleibt eingebettet.".into(),
+            tags: None,
+            importance: None,
+            confidence: None,
+            source: None,
+        })
+        .unwrap();
+    let results = store
+        .search(SearchRequest {
+            query: Some("decision".into()),
+            agent: None,
+            project: None,
+            kind: None,
+            tags: None,
+            limit: Some(10),
+            include_archived: Some(false),
+        })
+        .unwrap();
+    assert_eq!(results.len(), 1);
+}

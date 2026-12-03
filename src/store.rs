@@ -761,7 +761,8 @@ fn score_memory(
     now: DateTime<Utc>,
 ) -> (f32, Vec<String>) {
     let haystack = format!(
-        "{} {} {}",
+        "{} {} {} {}",
+        memory.kind,
         memory.title,
         memory.content,
         memory.tags.join(" ")
