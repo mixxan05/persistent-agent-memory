@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,81 +17,97 @@
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></symbol>
   </svg>
 
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark"><svg><use href="#icon-brain"/></svg></div>
-      <div class="brand-text">
-        <h1>Persistent Agent Memory</h1>
-        <p>Local-first memory infrastructure</p>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><svg><use href="#icon-brain"/></svg></div>
+        <div class="brand-text">
+          <h1>PAM</h1>
+          <p data-i18n="brandSubtitle">Persistent Agent Memory</p>
+        </div>
       </div>
-    </div>
-    <div class="status-pill" id="health"><span></span>Verbinde…</div>
-  </header>
 
-  <main>
-    <section class="hero panel">
-      <div>
-        <p class="eyebrow">Agent-agnostisch · lokal · append-only</p>
-        <h2>Ein ruhiges Gedächtnis für jeden Agenten.</h2>
-        <p class="hero-copy">PAM speichert Wissen lokal, dedupliziert und komprimiert es und macht es für jeden Agenten wieder auffindbar.</p>
-        <p class="hero-note">redb · LZ4 · BLAKE3 · MCP</p>
+      <nav class="side-nav" aria-label="Workspace">
+        <a href="#capture" class="nav-item"><svg><use href="#icon-plus"/></svg><span data-i18n="navCapture">Capture</span></a>
+        <a href="#memories" class="nav-item"><svg><use href="#icon-search"/></svg><span data-i18n="navMemories">Memories</span></a>
+      </nav>
+
+      <div class="side-section">
+        <div class="section-label" data-i18n="statusLabel">Status</div>
+        <div class="status-pill" id="health"><span></span>Connecting…</div>
       </div>
-      <aside class="hero-console" aria-label="Memory workflow">
-        <div class="console-kicker"><span>Memory loop</span><span>Lokal</span></div>
-        <div class="console-icon"><svg><use href="#icon-brain"/></svg></div>
-        <div class="console-lines">
-          <div class="console-line"><span>01</span><div><strong>Capture</strong><small>stdin · API · MCP</small></div></div>
-          <div class="console-line"><span>02</span><div><strong>Retrieve</strong><small>lexikalisch · kontextuell</small></div></div>
-          <div class="console-line"><span>03</span><div><strong>Learn</strong><small>Feedback · Optimizer</small></div></div>
-        </div>
-        <div class="hero-actions">
-          <button class="primary" id="optimizeBtn"><svg><use href="#icon-bolt"/></svg>Index optimieren</button>
-          <a class="ghost" id="exportLink" href="/api/v1/export" download="pam-export.jsonl"><svg><use href="#icon-vault"/></svg>Export</a>
-        </div>
-      </aside>
-    </section>
 
-    <section class="stats-grid" id="statsGrid">
-      <article class="stat-card"><svg><use href="#icon-brain"/></svg><span>Erinnerungen</span><strong id="statMemories">–</strong></article>
-      <article class="stat-card"><svg><use href="#icon-search"/></svg><span>Indexterme</span><strong id="statTerms">–</strong></article>
-      <article class="stat-card"><svg><use href="#icon-vault"/></svg><span>Kompression</span><strong id="statCompression">–</strong></article>
-      <article class="stat-card"><svg><use href="#icon-shield"/></svg><span>Audit-Events</span><strong id="statEvents">–</strong></article>
-    </section>
+      <div class="side-section sidebar-stats">
+        <div class="section-label" data-i18n="statsLabel">Memory bank</div>
+        <div class="side-stat"><span data-i18n="statMemories">Memories</span><strong id="statMemories">–</strong></div>
+        <div class="side-stat"><span data-i18n="statTerms">Index terms</span><strong id="statTerms">–</strong></div>
+        <div class="side-stat"><span data-i18n="statCompression">Compression</span><strong id="statCompression">–</strong></div>
+        <div class="side-stat"><span data-i18n="statEvents">Audit events</span><strong id="statEvents">–</strong></div>
+      </div>
 
-    <div class="workspace">
-      <section class="panel capture-panel">
-        <div class="panel-heading">
-          <div class="heading-icon"><svg><use href="#icon-plus"/></svg></div>
-          <div><h3>Erinnerung speichern</h3><p>Wird sofort dedupliziert, komprimiert und indexiert.</p></div>
+      <div class="sidebar-footer">
+        <div class="section-label" data-i18n="languageLabel">Language</div>
+        <div class="language-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="en" class="active">EN</button>
+          <button type="button" data-lang="de">DE</button>
         </div>
-        <form id="captureForm">
-          <label>Titel<input name="title" required placeholder="Was soll der Agent wissen?"></label>
-          <label>Inhalt<textarea name="content" required rows="7" placeholder="Fakten, Entscheidungen, Präferenzen, Debugging-Wissen …"></textarea></label>
-          <div class="two-col">
-            <label>Agent<input name="agent" value="manual" required></label>
-            <label>Projekt<input name="project" placeholder="optional"></label>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="content-header">
+        <div>
+          <p class="eyebrow" data-i18n="overline">Local-first memory infrastructure</p>
+          <h2 data-i18n="pageTitle">Memory</h2>
+          <p class="page-copy" data-i18n="pageSubtitle">Capture, retrieve and refine knowledge across every coding agent.</p>
+        </div>
+        <div class="header-actions">
+          <button class="secondary" id="optimizeBtn"><svg><use href="#icon-bolt"/></svg><span data-i18n="optimize">Optimize</span></button>
+          <a class="secondary" id="exportLink" href="/api/v1/export" download="pam-export.jsonl"><svg><use href="#icon-vault"/></svg><span data-i18n="export">Export</span></a>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <section class="panel capture-panel" id="capture">
+          <div class="panel-heading">
+            <div class="heading-icon"><svg><use href="#icon-plus"/></svg></div>
+            <div>
+              <h3 data-i18n="captureTitle">Capture memory</h3>
+              <p data-i18n="captureSubtitle">Deduplicated, compressed and indexed immediately.</p>
+            </div>
           </div>
-          <div class="two-col">
-            <label>Art<select name="kind"><option>note</option><option>fact</option><option>decision</option><option>procedure</option><option>transcript</option><option>warning</option></select></label>
-            <label>Tags<input name="tags" placeholder="rust, godot, setup"></label>
-          </div>
-          <button class="primary full" type="submit"><svg><use href="#icon-plus"/></svg>Speichern</button>
-        </form>
-      </section>
+          <form id="captureForm">
+            <label><span data-i18n="title">Title</span><input name="title" required data-i18n-placeholder="titlePlaceholder" placeholder="What should the agent know?"></label>
+            <label><span data-i18n="content">Content</span><textarea name="content" required rows="8" data-i18n-placeholder="contentPlaceholder" placeholder="Facts, decisions, preferences, debugging knowledge …"></textarea></label>
+            <div class="two-col">
+              <label><span data-i18n="agent">Agent</span><input name="agent" value="manual" required></label>
+              <label><span data-i18n="project">Project</span><input name="project" data-i18n-placeholder="optional" placeholder="optional"></label>
+            </div>
+            <div class="two-col">
+              <label><span data-i18n="kind">Kind</span><select name="kind"><option>note</option><option>fact</option><option>decision</option><option>procedure</option><option>transcript</option><option>warning</option></select></label>
+              <label><span data-i18n="tags">Tags</span><input name="tags" placeholder="rust, godot, setup"></label>
+            </div>
+            <button class="primary full" type="submit"><svg><use href="#icon-plus"/></svg><span data-i18n="save">Save memory</span></button>
+          </form>
+        </section>
 
-      <section class="panel memories-panel">
-        <div class="panel-heading">
-          <div class="heading-icon"><svg><use href="#icon-search"/></svg></div>
-          <div><h3>Suchen und abrufen</h3><p>Ranking kombiniert Treffer, Wichtigkeit, Aktualität und Feedback.</p></div>
-        </div>
-        <form class="searchbar" id="searchForm">
-          <input id="searchInput" placeholder="Erinnerungen durchsuchen …" autocomplete="off">
-          <button class="primary" type="submit"><svg><use href="#icon-search"/></svg>Suchen</button>
-        </form>
-        <div class="memory-list" id="memoryList"><div class="empty">Noch keine Suche ausgeführt.</div></div>
-      </section>
-    </div>
-  </main>
+        <section class="panel memories-panel" id="memories">
+          <div class="panel-heading">
+            <div class="heading-icon"><svg><use href="#icon-search"/></svg></div>
+            <div>
+              <h3 data-i18n="searchTitle">Search and retrieve</h3>
+              <p data-i18n="searchSubtitle">Ranking combines matches, importance, recency and feedback.</p>
+            </div>
+          </div>
+          <form class="searchbar" id="searchForm">
+            <input id="searchInput" data-i18n-placeholder="searchPlaceholder" placeholder="Search memories…" autocomplete="off">
+            <button class="primary" type="submit"><svg><use href="#icon-search"/></svg><span data-i18n="search">Search</span></button>
+          </form>
+          <div class="memory-list" id="memoryList"><div class="empty" data-i18n="emptyInitial">No search yet.</div></div>
+        </section>
+      </div>
+    </main>
+  </div>
 
   <div class="toast" id="toast" role="status"></div>
   <script src="/app.js" defer></script>

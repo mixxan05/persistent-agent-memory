@@ -1,6 +1,55 @@
 const memoryList = document.querySelector('#memoryList');
 const toast = document.querySelector('#toast');
 
+const translations = {
+  en: {
+    brandSubtitle: 'Persistent Agent Memory', navCapture: 'Capture', navMemories: 'Memories', statusLabel: 'Status', statsLabel: 'Memory bank',
+    statMemories: 'Memories', statTerms: 'Index terms', statCompression: 'Compression', statEvents: 'Audit events', languageLabel: 'Language',
+    overline: 'Local-first memory infrastructure', pageTitle: 'Memory', pageSubtitle: 'Capture, retrieve and refine knowledge across every coding agent.',
+    optimize: 'Optimize', export: 'Export', captureTitle: 'Capture memory', captureSubtitle: 'Deduplicated, compressed and indexed immediately.',
+    title: 'Title', content: 'Content', agent: 'Agent', project: 'Project', kind: 'Kind', tags: 'Tags', save: 'Save memory',
+    searchTitle: 'Search and retrieve', searchSubtitle: 'Ranking combines matches, importance, recency and feedback.', search: 'Search',
+    titlePlaceholder: 'What should the agent know?', contentPlaceholder: 'Facts, decisions, preferences, debugging knowledge …', optional: 'optional', searchPlaceholder: 'Search memories…',
+    emptyInitial: 'No search yet.', connecting: 'Connecting…', online: 'Online', offline: 'Offline', searching: 'Searching…', noResults: 'No matching memories found.', noMemories: 'No memories saved yet.',
+    useful: 'Useful', notUseful: 'Not useful', archive: 'Archive', memorySaved: 'Memory saved.', duplicateLinked: 'Duplicate memory detected and linked.',
+    memoryArchived: 'Memory archived; history remains available.', feedbackSaved: 'Feedback saved; ranking was updated.', invalidApiToken: 'invalid API token'
+  },
+  de: {
+    brandSubtitle: 'Persistentes Agenten-Gedächtnis', navCapture: 'Speichern', navMemories: 'Erinnerungen', statusLabel: 'Status', statsLabel: 'Gedächtnis',
+    statMemories: 'Erinnerungen', statTerms: 'Indexterme', statCompression: 'Kompression', statEvents: 'Audit-Events', languageLabel: 'Sprache',
+    overline: 'Lokale Memory-Infrastruktur', pageTitle: 'Memory', pageSubtitle: 'Wissen über alle Coding-Agenten hinweg speichern, abrufen und verbessern.',
+    optimize: 'Optimieren', export: 'Export', captureTitle: 'Erinnerung speichern', captureSubtitle: 'Sofort dedupliziert, komprimiert und indexiert.',
+    title: 'Titel', content: 'Inhalt', agent: 'Agent', project: 'Projekt', kind: 'Art', tags: 'Tags', save: 'Speichern',
+    searchTitle: 'Suchen und abrufen', searchSubtitle: 'Ranking kombiniert Treffer, Wichtigkeit, Aktualität und Feedback.', search: 'Suchen',
+    titlePlaceholder: 'Was soll der Agent wissen?', contentPlaceholder: 'Fakten, Entscheidungen, Präferenzen, Debugging-Wissen …', optional: 'optional', searchPlaceholder: 'Erinnerungen durchsuchen …',
+    emptyInitial: 'Noch keine Suche ausgeführt.', connecting: 'Verbinde…', online: 'Online', offline: 'Offline', searching: 'Suche läuft…', noResults: 'Keine passenden Erinnerungen gefunden.', noMemories: 'Noch keine Erinnerungen gespeichert.',
+    useful: 'Nützlich', notUseful: 'Nicht nützlich', archive: 'Archivieren', memorySaved: 'Erinnerung gespeichert.', duplicateLinked: 'Doppelte Erinnerung erkannt und verknüpft.',
+    memoryArchived: 'Erinnerung archiviert; Verlauf bleibt erhalten.', feedbackSaved: 'Feedback gespeichert; Ranking wurde angepasst.', invalidApiToken: 'invalid API token'
+  }
+};
+
+let language = localStorage.getItem('pam_language') || 'en';
+if (!translations[language]) language = 'en';
+let lastQuery = null;
+
+function t(key) {
+  return translations[language][key] || translations.en[key] || key;
+}
+
+function optimizeMessage(report) {
+  return language === 'de'
+    ? `Index optimiert: ${report.rebuilt_terms} Terme in ${report.duration_ms} ms.`
+    : `Index optimized: ${report.rebuilt_terms} terms in ${report.duration_ms} ms.`;
+}
+
+function compressionTitle(stats) {
+  const compressed = compactBytes(stats.compressed_bytes);
+  const logical = compactBytes(stats.logical_bytes);
+  return language === 'de'
+    ? `${compressed} komprimiert von ${logical} logisch`
+    : `${compressed} compressed from ${logical} logical`;
+}
+
 function showToast(message, error = false) {
   toast.textContent = message;
   toast.classList.toggle('error', error);
@@ -34,7 +83,7 @@ async function authorizedFetch(path, options = {}) {
       }
       response = candidateResponse;
     } catch (_) {
-      response = new Response(JSON.stringify({ error: 'invalid API token' }), { status: 401 });
+      response = new Response(JSON.stringify({ error: t('invalidApiToken') }), { status: 401 });
     }
   }
   return response;
@@ -78,7 +127,7 @@ async function loadStats() {
     document.querySelector('#statTerms').textContent = stats.indexed_terms;
     document.querySelector('#statEvents').textContent = stats.events;
     document.querySelector('#statCompression').textContent = `${Math.round(stats.compression_ratio * 100)}%`;
-    document.querySelector('#statCompression').title = `${compactBytes(stats.compressed_bytes)} komprimiert von ${compactBytes(stats.logical_bytes)} logisch`;
+    document.querySelector('#statCompression').title = compressionTitle(stats);
   } catch (error) {
     showToast(error.message, true);
   }
@@ -89,10 +138,10 @@ async function checkHealth() {
   try {
     await api('/api/v1/health');
     health.className = 'status-pill online';
-    health.innerHTML = '<span></span>Online';
+    health.innerHTML = `<span></span>${t('online')}`;
   } catch (_) {
     health.className = 'status-pill offline';
-    health.innerHTML = '<span></span>Offline';
+    health.innerHTML = `<span></span>${t('offline')}`;
   }
 }
 
@@ -101,6 +150,7 @@ function memoryCard(result) {
   const score = typeof result.score === 'number' ? `<span class="score">${Math.round(result.score * 100)}%</span>` : '';
   const preview = memory.content.length > 700 ? `${memory.content.slice(0, 700)}…` : memory.content;
   const tags = memory.tags.map(tag => `<span class="chip">#${escapeHtml(tag)}</span>`).join('');
+  const locale = language === 'de' ? 'de-DE' : 'en-US';
   return `
     <article class="memory-card" data-id="${escapeHtml(memory.id)}">
       <div class="memory-top">
@@ -113,25 +163,26 @@ function memoryCard(result) {
         <span class="chip">${escapeHtml(memory.agent)}</span>
         ${memory.project ? `<span class="chip">${escapeHtml(memory.project)}</span>` : ''}
         ${tags}
-        <span class="chip">${new Date(memory.updated_at).toLocaleString('de-DE')}</span>
+        <span class="chip">${new Date(memory.updated_at).toLocaleString(locale)}</span>
       </div>
       <div class="card-actions">
-        <button data-action="useful">Nützlich</button>
-        <button data-action="not-useful">Nicht nützlich</button>
-        <button data-action="archive">Archivieren</button>
+        <button data-action="useful">${t('useful')}</button>
+        <button data-action="not-useful">${t('notUseful')}</button>
+        <button data-action="archive">${t('archive')}</button>
       </div>
     </article>`;
 }
 
 async function search(query) {
-  memoryList.innerHTML = '<div class="empty">Suche läuft…</div>';
+  lastQuery = query;
+  memoryList.innerHTML = `<div class="empty">${t('searching')}</div>`;
   try {
     const results = await api('/api/v1/search', {
       method: 'POST',
       body: JSON.stringify({ query, limit: 30 }),
     });
     if (!results.length) {
-      memoryList.innerHTML = '<div class="empty">Keine passenden Erinnerungen gefunden.</div>';
+      memoryList.innerHTML = `<div class="empty">${t('noResults')}</div>`;
       return;
     }
     memoryList.innerHTML = results.map(memoryCard).join('');
@@ -145,11 +196,43 @@ async function loadRecent() {
     const memories = await api('/api/v1/memories?limit=12');
     memoryList.innerHTML = memories.length
       ? memories.map(memory => memoryCard(memory)).join('')
-      : '<div class="empty">Noch keine Erinnerungen gespeichert.</div>';
+      : `<div class="empty">${t('noMemories')}</div>`;
   } catch (error) {
     memoryList.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
   }
 }
+
+function refreshMemoryView() {
+  if (lastQuery !== null) {
+    search(lastQuery);
+  } else {
+    loadRecent();
+  }
+}
+
+function applyLanguage() {
+  document.documentElement.lang = language;
+  document.querySelectorAll('[data-i18n]').forEach(element => {
+    element.textContent = t(element.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(element => {
+    element.placeholder = t(element.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('.language-switch button').forEach(button => {
+    button.classList.toggle('active', button.dataset.lang === language);
+  });
+  checkHealth();
+  refreshMemoryView();
+}
+
+document.querySelectorAll('.language-switch button').forEach(button => {
+  button.addEventListener('click', () => {
+    if (button.dataset.lang === language) return;
+    language = button.dataset.lang;
+    localStorage.setItem('pam_language', language);
+    applyLanguage();
+  });
+});
 
 document.querySelector('#captureForm').addEventListener('submit', async event => {
   event.preventDefault();
@@ -168,9 +251,10 @@ document.querySelector('#captureForm').addEventListener('submit', async event =>
   };
   try {
     const result = await api('/api/v1/memories', { method: 'POST', body: JSON.stringify(payload) });
-    showToast(result.duplicate ? 'Doppelte Erinnerung erkannt und verknüpft.' : 'Erinnerung gespeichert.');
+    showToast(result.duplicate ? t('duplicateLinked') : t('memorySaved'));
     formElement.reset();
     formElement.elements.agent.value = 'manual';
+    lastQuery = null;
     await Promise.all([loadStats(), loadRecent()]);
   } catch (error) {
     showToast(error.message, true);
@@ -185,7 +269,7 @@ document.querySelector('#searchForm').addEventListener('submit', event => {
 document.querySelector('#optimizeBtn').addEventListener('click', async () => {
   try {
     const report = await api('/api/v1/optimize', { method: 'POST', body: '{}' });
-    showToast(`Index optimiert: ${report.rebuilt_terms} Terme in ${report.duration_ms} ms.`);
+    showToast(optimizeMessage(report));
     loadStats();
   } catch (error) {
     showToast(error.message, true);
@@ -201,20 +285,19 @@ memoryList.addEventListener('click', async event => {
     if (button.dataset.action === 'archive') {
       await api(`/api/v1/memories/${id}`, { method: 'DELETE' });
       card.remove();
-      showToast('Erinnerung archiviert; Verlauf bleibt erhalten.');
+      showToast(t('memoryArchived'));
     } else {
       await api(`/api/v1/memories/${id}/feedback`, {
         method: 'POST',
         body: JSON.stringify({ helpful: button.dataset.action === 'useful' }),
       });
-      showToast('Feedback gespeichert; Ranking wurde angepasst.');
+      showToast(t('feedbackSaved'));
     }
     loadStats();
   } catch (error) {
     showToast(error.message, true);
   }
 });
-
 
 document.querySelector('#exportLink').addEventListener('click', async event => {
   event.preventDefault();
@@ -233,7 +316,6 @@ document.querySelector('#exportLink').addEventListener('click', async event => {
   }
 });
 
-checkHealth();
+applyLanguage();
 loadStats();
-loadRecent();
 setInterval(checkHealth, 10000);
