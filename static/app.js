@@ -281,7 +281,7 @@ function renderContextPack() {
 }
 
 async function buildContext() {
-  const query = document.querySelector('#searchInput').value.trim() || lastQuery || '';
+  const query = document.querySelector('#searchInput').value.trim();
   contextOutput.hidden = false;
   contextOutput.textContent = t('buildingContext');
   copyContextBtn.hidden = true;
