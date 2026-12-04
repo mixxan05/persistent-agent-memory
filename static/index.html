@@ -20,9 +20,9 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg><use href="#icon-brain"/></svg></div>
-      <div>
+      <div class="brand-text">
         <h1>Persistent Agent Memory</h1>
-        <p>Lokales, komprimiertes Langzeitgedächtnis für jeden KI-Agenten</p>
+        <p>Local-first memory infrastructure</p>
       </div>
     </div>
     <div class="status-pill" id="health"><span></span>Verbinde…</div>
@@ -32,13 +32,23 @@
     <section class="hero panel">
       <div>
         <p class="eyebrow">Agent-agnostisch · lokal · append-only</p>
-        <h2>Erinnerungen einmal speichern, überall wieder nutzen.</h2>
-        <p class="hero-copy">PAM dedupliziert Inhalte, komprimiert sie mit LZ4, indexiert Suchbegriffe und lernt aus Feedback, welche Erinnerungen wichtig werden.</p>
+        <h2>Ein Gedächtnis, das Agenten nicht vergessen.</h2>
+        <p class="hero-copy">PAM dedupliziert Wissen, komprimiert es mit LZ4, indexiert Suchbegriffe und lernt aus Feedback, welche Erinnerungen wichtig werden.</p>
+        <p class="hero-note">Transactional redb storage · Blake3 dedupe · MCP ready</p>
       </div>
-      <div class="hero-actions">
-        <button class="primary" id="optimizeBtn"><svg><use href="#icon-bolt"/></svg>Index optimieren</button>
-        <a class="ghost" id="exportLink" href="/api/v1/export" download="pam-export.jsonl"><svg><use href="#icon-vault"/></svg>Export</a>
-      </div>
+      <aside class="hero-console" aria-label="Memory workflow">
+        <div class="console-kicker"><span>Memory loop</span><span>PAM/01</span></div>
+        <div class="console-icon"><svg><use href="#icon-brain"/></svg></div>
+        <div class="console-lines">
+          <div class="console-line"><span>01</span><div><strong>Capture</strong><small>stdin · API · MCP</small></div></div>
+          <div class="console-line"><span>02</span><div><strong>Retrieve</strong><small>lexikalisch · kontextuell</small></div></div>
+          <div class="console-line"><span>03</span><div><strong>Learn</strong><small>Feedback · Optimizer</small></div></div>
+        </div>
+        <div class="hero-actions">
+          <button class="primary" id="optimizeBtn"><svg><use href="#icon-bolt"/></svg>Index optimieren</button>
+          <a class="ghost" id="exportLink" href="/api/v1/export" download="pam-export.jsonl"><svg><use href="#icon-vault"/></svg>Export</a>
+        </div>
+      </aside>
     </section>
 
     <section class="stats-grid" id="statsGrid">
