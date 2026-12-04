@@ -63,7 +63,7 @@ pub fn activate(
     let mut agent_configs = Vec::new();
     let mut agent_rules = Vec::new();
     if agents {
-        match register_agents(&binary, db) {
+        match register_agents(&binary, db, addr) {
             Ok((configs, rules, registration_notes)) => {
                 agent_configs = configs;
                 agent_rules = rules;
@@ -145,12 +145,16 @@ pub fn deactivate() -> Result<Vec<String>> {
     Ok(changed)
 }
 
-fn register_agents(binary: &Path, db: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>, Vec<String>)> {
+fn register_agents(
+    binary: &Path,
+    db: &Path,
+    addr: &str,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>, Vec<String>)> {
     let mut configs = Vec::new();
     let mut rules = Vec::new();
     let mut notes = Vec::new();
     for path in agent_json_paths()? {
-        match upsert_json_server(&path, binary, db) {
+        match upsert_json_server(&path, binary, db, addr) {
             Ok(()) => configs.push(path),
             Err(error) => notes.push(format!(
                 "failed to register MCP in {}: {error:#}",
@@ -159,7 +163,7 @@ fn register_agents(binary: &Path, db: &Path) -> Result<(Vec<PathBuf>, Vec<PathBu
         }
     }
     if let Some(path) = codex_config_path()? {
-        match upsert_toml_server(&path, binary, db) {
+        match upsert_toml_server(&path, binary, db, addr) {
             Ok(()) => configs.push(path),
             Err(error) => notes.push(format!(
                 "failed to register MCP in {}: {error:#}",
@@ -223,7 +227,7 @@ fn agent_rule_paths() -> Result<Vec<PathBuf>> {
     ])
 }
 
-fn upsert_json_server(path: &Path, binary: &Path, db: &Path) -> Result<()> {
+fn upsert_json_server(path: &Path, binary: &Path, db: &Path, addr: &str) -> Result<()> {
     let mut root = if path.exists() {
         serde_json::from_str(&fs::read_to_string(path)?)
             .with_context(|| format!("parsing existing JSON MCP config {}", path.display()))?
@@ -241,7 +245,7 @@ fn upsert_json_server(path: &Path, binary: &Path, db: &Path) -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("mcpServers in {} must be an object", path.display()))?;
     servers_obj.insert(
         "persistent-agent-memory".to_string(),
-        json!({"command": binary.to_string_lossy(), "args": ["--db", db.to_string_lossy(), "mcp"]}),
+        json!({"command": binary.to_string_lossy(), "args": ["--db", db.to_string_lossy(), "mcp", "--api-url", format!("http://{addr}")]}),
     );
     write_parented(path, serde_json::to_string_pretty(&root)? + "\n")
 }
@@ -261,7 +265,7 @@ fn remove_json_server(path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-fn upsert_toml_server(path: &Path, binary: &Path, db: &Path) -> Result<()> {
+fn upsert_toml_server(path: &Path, binary: &Path, db: &Path, addr: &str) -> Result<()> {
     let existing = if path.exists() {
         fs::read_to_string(path)?
     } else {
@@ -271,10 +275,11 @@ fn upsert_toml_server(path: &Path, binary: &Path, db: &Path) -> Result<()> {
     let block = format!(
         r#"[mcp_servers.persistent-agent-memory]
 command = "{}"
-args = ["--db", "{}", "mcp"]
+args = ["--db", "{}", "mcp", "--api-url", "{}"]
 "#,
         toml_escape(&binary.to_string_lossy()),
-        toml_escape(&db.to_string_lossy())
+        toml_escape(&db.to_string_lossy()),
+        toml_escape(&format!("http://{addr}"))
     );
     let mut text = without.trim_end().to_string();
     if !text.is_empty() {

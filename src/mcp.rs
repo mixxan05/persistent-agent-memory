@@ -36,6 +36,112 @@ pub fn run_stdio(store: MemoryStore) -> Result<()> {
     Ok(())
 }
 
+pub fn run_stdio_api(base_url: &str) -> Result<()> {
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout().lock();
+    for line in stdin.lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let message: Value = match serde_json::from_str(&line) {
+            Ok(message) => message,
+            Err(error) => {
+                write_response(
+                    &mut stdout,
+                    json!({
+                        "jsonrpc": "2.0",
+                        "id": null,
+                        "error": {"code": -32700, "message": error.to_string()}
+                    }),
+                )?;
+                continue;
+            }
+        };
+        if message.get("id").is_none() {
+            continue;
+        }
+        let response = handle_api_message(base_url, message);
+        write_response(&mut stdout, response)?;
+    }
+    Ok(())
+}
+
+fn handle_api_message(base_url: &str, message: Value) -> Value {
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let method = message
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
+    let result = match method {
+        "initialize" => Ok(json!({
+            "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or("2024-11-05"),
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "persistent-agent-memory", "version": env!("CARGO_PKG_VERSION")},
+            "description": "Local persistent memory shared across coding agents",
+            "instructions": "Use these memory tools automatically for every non-trivial task: call memory_context before planning or editing; call memory_store after finishing when durable decisions, user preferences, environment gotchas, fixes, project conventions, or risks were learned; never store secrets or ephemeral task status; use memory_feedback when memories prove useful or wrong."
+        })),
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({"tools": tool_descriptions()})),
+        "tools/call" => call_tool_api(base_url, params).map_err(|error| error.to_string()),
+        "resources/list" => Ok(json!({"resources": []})),
+        "prompts/list" => Ok(json!({"prompts": []})),
+        _ => Err(format!("method not found: {method}")),
+    };
+    match result {
+        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+        Err(error) => {
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32603, "message": error}})
+        }
+    }
+}
+
+fn call_tool_api(base_url: &str, params: Value) -> Result<Value> {
+    let name = params
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow::anyhow!("missing tool name"))?;
+    let arguments = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let base = base_url.trim_end_matches('/');
+    let result = match name {
+        "memory_store" => post_json(base, "/api/v1/memories", arguments)?,
+        "memory_search" => post_json(base, "/api/v1/search", arguments)?,
+        "memory_context" => post_json(base, "/api/v1/context", arguments)?,
+        "memory_feedback" => {
+            let id = arguments
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow::anyhow!("missing id"))?;
+            post_json(base, &format!("/api/v1/memories/{id}/feedback"), arguments)?
+        }
+        "memory_stats" => get_json(base, "/api/v1/stats")?,
+        _ => anyhow::bail!("unknown tool: {name}"),
+    };
+    Ok(json!({
+        "content": [{
+            "type": "text",
+            "text": serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string())
+        }],
+        "structuredContent": result,
+        "isError": false
+    }))
+}
+
+fn post_json(base: &str, path: &str, payload: Value) -> Result<Value> {
+    Ok(ureq::post(&format!("{base}{path}"))
+        .set("content-type", "application/json")
+        .send_json(payload)?
+        .into_json()?)
+}
+
+fn get_json(base: &str, path: &str) -> Result<Value> {
+    Ok(ureq::get(&format!("{base}{path}")).call()?.into_json()?)
+}
+
 fn write_response(stdout: &mut impl Write, response: Value) -> Result<()> {
     serde_json::to_writer(&mut *stdout, &response)?;
     stdout.write_all(b"\n")?;

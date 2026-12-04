@@ -53,7 +53,11 @@ enum Commands {
         confidence: Option<f32>,
     },
     /// Run a Model Context Protocol server on stdio for agent-native integration.
-    Mcp,
+    Mcp {
+        /// Proxy through a running PAM HTTP service instead of opening the database directly.
+        #[arg(long)]
+        api_url: Option<String>,
+    },
     /// Activate the portable always-on local memory service and register supported agents.
     #[command(alias = "install")]
     Activate {
@@ -148,6 +152,15 @@ async fn main() -> Result<()> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
     let cli = Cli::parse();
+    if let Commands::Mcp { api_url } = &cli.command {
+        let api_url = api_url
+            .clone()
+            .or_else(|| std::env::var("PAM_API_URL").ok())
+            .filter(|url| !url.trim().is_empty());
+        if let Some(api_url) = api_url {
+            return persistent_agent_memory::mcp::run_stdio_api(&api_url);
+        }
+    }
     let activation_db = absolutize(cli.db.clone().unwrap_or_else(default_db_path))?;
     if matches!(
         &cli.command,
@@ -251,7 +264,7 @@ async fn main() -> Result<()> {
             })?;
             print_json(&result)?;
         }
-        Commands::Mcp => {
+        Commands::Mcp { .. } => {
             persistent_agent_memory::mcp::run_stdio(store)?;
         }
         Commands::Capture {
