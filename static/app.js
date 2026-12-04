@@ -272,7 +272,6 @@ document.querySelectorAll('.language-switch button').forEach(button => {
 
 document.querySelectorAll('.theme-switch button').forEach(button => {
   button.addEventListener('click', () => {
-    if (button.dataset.themeChoice === theme) return;
     theme = button.dataset.themeChoice;
     storageSet('pam_theme', theme);
     applyTheme();
