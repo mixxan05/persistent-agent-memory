@@ -132,14 +132,26 @@ fn call_tool_api(base_url: &str, params: Value) -> Result<Value> {
 }
 
 fn post_json(base: &str, path: &str, payload: Value) -> Result<Value> {
-    Ok(ureq::post(&format!("{base}{path}"))
-        .set("content-type", "application/json")
-        .send_json(payload)?
-        .into_json()?)
+    Ok(
+        with_auth(ureq::post(&format!("{base}{path}")).set("content-type", "application/json"))
+            .send_json(payload)?
+            .into_json()?,
+    )
 }
 
 fn get_json(base: &str, path: &str) -> Result<Value> {
-    Ok(ureq::get(&format!("{base}{path}")).call()?.into_json()?)
+    Ok(with_auth(ureq::get(&format!("{base}{path}")))
+        .call()?
+        .into_json()?)
+}
+
+fn with_auth(request: ureq::Request) -> ureq::Request {
+    match std::env::var("PAM_API_TOKEN") {
+        Ok(token) if !token.trim().is_empty() && token.is_ascii() => {
+            request.set("Authorization", &format!("Bearer {}", token.trim()))
+        }
+        _ => request,
+    }
 }
 
 fn write_response(stdout: &mut impl Write, response: Value) -> Result<()> {
@@ -324,5 +336,13 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("memory_context"));
+    }
+
+    #[test]
+    fn api_requests_use_ascii_bearer_token_when_configured() {
+        std::env::set_var("PAM_API_TOKEN", "test-token");
+        let request = with_auth(ureq::get("http://localhost/"));
+        assert_eq!(request.header("Authorization"), Some("Bearer test-token"));
+        std::env::remove_var("PAM_API_TOKEN");
     }
 }
