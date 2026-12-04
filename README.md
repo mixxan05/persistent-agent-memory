@@ -42,6 +42,28 @@ pam --db D:\memory\agent-memory.redb serve
 
 Die Umgebungsvariable `PAM_DB` hat denselben Effekt.
 
+## Portable Aktivierung ohne Zusatzsoftware
+
+PAM besteht aus einem einzigen portablen Binary. UI, Schriftart, Icons, Datenbanktreiber und Logik sind eingebettet; es werden keine Cloud-Dienste, Docker-Container, Datenbankserver oder zusätzlichen Runtimes benötigt. Unter Windows hängt das Binary nur von System-DLLs ab.
+
+Einmalig aktivieren:
+
+```powershell
+pam activate
+# oder mit explizitem Datenbankpfad:
+pam --db D:/memory/agent-memory.redb activate
+```
+
+Das Kommando kopiert das Binary in den Benutzer-Datenordner, registriert einen benutzerweiten Autostart, startet den lokalen Dienst sofort und hinterlegt MCP-Konfigurationen für unterstützte Agents. Unter Windows wird dafür `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` verwendet; auf macOS ein LaunchAgent; auf Linux eine XDG-Autostart-Datei. Keine Administratorrechte sind nötig.
+
+Zum Entfernen der Autostart- und Agenten-Registrierungen:
+
+```powershell
+pam deactivate
+```
+
+Wichtige Grenze: Nach der Aktivierung ist PAM immer aktiv und die Agents müssen nicht manuell an den Speicher erinnert werden, sofern sie MCP-Server-Anweisungen oder globale Regeln automatisch laden. Cursor und Claude Code lesen `~/.cursor/mcp.json` bzw. `~/.claude.json`; Codex liest `~/.codex/config.toml`. Zusätzlich werden unterstützte globale Regeln für Claude (`~/.claude/CLAUDE.md`) und Codex (`~/.codex/AGENTS.md`) mit einem markierten PAM-Block versehen. Cursor besitzt dagegen keine dokumentierte lokale Datei für globale User-Rules; dort stellt PAM die MCP-Werkzeuge, Beschreibungen und Server-Instructions bereit, kann aber nicht erzwingen, dass jede Cursor-Version sie automatisch verwendet. Agents ohne MCP- oder Hook-Unterstützung können nicht vollständig automatisch erfasst werden.
+
 ## CLI
 
 ```powershell
@@ -127,13 +149,11 @@ Je nach Agent heißt die Datei oder der Registrierungsbefehl anders. Beispiele:
 - **Claude Code:** MCP-Server mit dem jeweiligen `claude mcp`-Befehl oder der Konfiguration registrieren.
 - **Codex und andere MCP-fähige Clients:** denselben stdio-Befehl `pam mcp` eintragen.
 
-Damit Agenten das Gedächtnis wirklich automatisch nutzen, sollte zusätzlich eine dauerhafte Agenten-Regel gesetzt werden:
+`pam activate` trägt diese MCP-Konfiguration automatisch mit dem absoluten Pfad des aktivierten Binaries ein. Zusätzlich sendet der MCP-Server beim `initialize` eine `instructions`-Nachricht, die Agents auffordert, vor Aufgaben `memory_context` und nach abgeschlossener Arbeit `memory_store` zu verwenden.
 
-```text
-Vor jeder nicht-trivialen Aufgabe rufe memory_context mit einer kurzen Beschreibung der Aufgabe auf. Speichere nach abgeschlossener Arbeit wichtige Entscheidungen, Nutzerpräferenzen, Umgebungsfallen, reproduzierbare Lösungen und offene Risiken mit memory_store. Wenn eine Erinnerung falsch oder besonders nützlich war, nutze memory_feedback.
-```
+Für Claude und Codex hinterlegt die Aktivierung zusätzlich einen verwalteten globalen Regelblock. Er ist mit `PERSISTENT-AGENT-MEMORY:BEGIN/END` markiert und wird durch `pam deactivate` wieder entfernt, ohne umgebende Inhalte zu überschreiben.
 
-Wichtig: MCP stellt die Werkzeuge bereit; ob ein bestimmter Agent sie wirklich bei jeder Aufgabe aufruft, hängt von dessen Regeln, Hooks und Client-Verhalten ab. Für vollständig automatische Capture-Pipelines kann zusätzlich `pam capture` in Wrapper-Skripten oder Agenten-Hooks verwendet werden.
+Wichtig: MCP stellt die Werkzeuge bereit; ob ein bestimmter Agent sie wirklich bei jeder Aufgabe aufruft, hängt von dessen Regeln, Hooks und Client-Verhalten ab. Für Clients ohne zuverlässige automatische MCP-Nutzung kann `pam capture` in Wrapper-Skripten oder Agenten-Hooks verwendet werden. Eine Garantie für vollständig unsichtbare Erfassung jeder beliebigen Agenten-Anwendung ist ohne clientseitige Integrationspunkte technisch nicht möglich.
 
 ## Datenmodell
 

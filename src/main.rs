@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use persistent_agent_memory::api;
+use persistent_agent_memory::bootstrap;
 use persistent_agent_memory::types::{ContextRequest, NewMemory, SearchRequest};
 use persistent_agent_memory::MemoryStore;
 use std::io::Read;
@@ -53,6 +54,21 @@ enum Commands {
     },
     /// Run a Model Context Protocol server on stdio for agent-native integration.
     Mcp,
+    /// Activate the portable always-on local memory service and register supported agents.
+    #[command(alias = "install")]
+    Activate {
+        #[arg(long, default_value = "127.0.0.1:4789")]
+        addr: String,
+        #[arg(long)]
+        no_autostart: bool,
+        #[arg(long)]
+        no_agents: bool,
+        #[arg(long)]
+        no_start: bool,
+    },
+    /// Remove PAM autostart and managed agent registrations.
+    #[command(alias = "uninstall")]
+    Deactivate,
     /// Capture stdin as a memory; designed for agent hooks and wrappers.
     Capture {
         #[arg(long)]
@@ -132,6 +148,29 @@ async fn main() -> Result<()> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
     let cli = Cli::parse();
+    let activation_db = absolutize(cli.db.clone().unwrap_or_else(default_db_path))?;
+    if matches!(
+        &cli.command,
+        Commands::Activate { .. } | Commands::Deactivate
+    ) {
+        match cli.command {
+            Commands::Activate {
+                addr,
+                no_autostart,
+                no_agents,
+                no_start,
+            } => print_json(&bootstrap::activate(
+                &addr,
+                &activation_db,
+                !no_autostart,
+                !no_agents,
+                !no_start,
+            )?)?,
+            Commands::Deactivate => print_json(&bootstrap::deactivate()?)?,
+            _ => unreachable!(),
+        }
+        return Ok(());
+    }
     let db_path = cli.db.unwrap_or_else(default_db_path);
     let store = MemoryStore::open(&db_path)?;
 
@@ -317,6 +356,7 @@ async fn main() -> Result<()> {
         Commands::Events { memory_id, limit } => {
             print_json(&store.events(memory_id.as_deref(), limit)?)?
         }
+        Commands::Activate { .. } | Commands::Deactivate => unreachable!(),
     }
     Ok(())
 }
@@ -342,6 +382,14 @@ fn is_loopback_addr(addr: &str) -> bool {
         }
     }
     resolved_any
+}
+
+fn absolutize(path: PathBuf) -> Result<PathBuf> {
+    if path.is_absolute() {
+        Ok(path)
+    } else {
+        Ok(std::env::current_dir()?.join(path))
+    }
 }
 
 fn read_stdin() -> Result<String> {

@@ -54,7 +54,9 @@ fn handle_message(store: &MemoryStore, message: Value) -> Value {
         "initialize" => Ok(json!({
             "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or("2024-11-05"),
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "persistent-agent-memory", "version": env!("CARGO_PKG_VERSION")}
+            "serverInfo": {"name": "persistent-agent-memory", "version": env!("CARGO_PKG_VERSION")},
+            "description": "Local persistent memory shared across coding agents",
+            "instructions": "Use these memory tools automatically for every non-trivial task: call memory_context before planning or editing; call memory_store after finishing when durable decisions, user preferences, environment gotchas, fixes, project conventions, or risks were learned; never store secrets or ephemeral task status; use memory_feedback when memories prove useful or wrong."
         })),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({"tools": tool_descriptions()})),
@@ -207,5 +209,14 @@ mod tests {
         let tools = response["result"]["tools"].as_array().unwrap();
         assert!(tools.iter().any(|tool| tool["name"] == "memory_store"));
         assert!(tools.iter().any(|tool| tool["name"] == "memory_context"));
+
+        let init = handle_message(
+            &store,
+            json!({"jsonrpc":"2.0","id":2,"method":"initialize","params":{}}),
+        );
+        assert!(init["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("memory_context"));
     }
 }
