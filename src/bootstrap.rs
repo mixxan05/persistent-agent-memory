@@ -65,6 +65,9 @@ pub fn activate(
     if agents {
         match register_agents(&binary, db, addr) {
             Ok((configs, rules, registration_notes)) => {
+                if let Err(error) = record_managed_configs(&configs) {
+                    notes.push(format!("failed to record managed agent configs: {error:#}"));
+                }
                 agent_configs = configs;
                 agent_rules = rules;
                 notes.extend(registration_notes);
@@ -118,7 +121,16 @@ pub fn deactivate() -> Result<Vec<String>> {
         Ok(()) => changed.push("autostart removed".to_string()),
         Err(error) => changed.push(format!("failed to remove autostart: {error:#}")),
     }
+    let managed_configs = load_managed_configs().unwrap_or_default();
+    let is_managed = |path: &Path| {
+        managed_configs
+            .iter()
+            .any(|managed| same_memory_path(managed, path))
+    };
     for path in agent_json_paths()? {
+        if !is_managed(&path) {
+            continue;
+        }
         match remove_json_server(&path) {
             Ok(true) => changed.push(format!("removed MCP registration from {}", path.display())),
             Ok(false) => {}
@@ -129,14 +141,21 @@ pub fn deactivate() -> Result<Vec<String>> {
         }
     }
     if let Some(path) = codex_config_path()? {
-        match remove_toml_server(&path) {
-            Ok(true) => changed.push(format!("removed MCP registration from {}", path.display())),
-            Ok(false) => {}
-            Err(error) => changed.push(format!(
-                "failed to remove MCP registration from {}: {error:#}",
-                path.display()
-            )),
+        if is_managed(&path) {
+            match remove_toml_server(&path) {
+                Ok(true) => {
+                    changed.push(format!("removed MCP registration from {}", path.display()))
+                }
+                Ok(false) => {}
+                Err(error) => changed.push(format!(
+                    "failed to remove MCP registration from {}: {error:#}",
+                    path.display()
+                )),
+            }
         }
+    }
+    if let Ok(marker) = managed_configs_path() {
+        let _ = fs::remove_file(marker);
     }
     for path in agent_rule_paths()? {
         match remove_rule(&path) {
@@ -203,6 +222,43 @@ fn installed_binary_path() -> Result<PathBuf> {
     return Ok(base.join("persistent-agent-memory/bin/pam"));
 }
 
+fn managed_configs_path() -> Result<PathBuf> {
+    let binary = installed_binary_path()?;
+    let install_dir = binary
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| anyhow::anyhow!("invalid installed binary path"))?;
+    Ok(install_dir.join("managed-agent-configs.json"))
+}
+
+fn load_managed_configs() -> Result<Vec<PathBuf>> {
+    let path = managed_configs_path()?;
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let values: Vec<String> = serde_json::from_str(&fs::read_to_string(&path)?)?;
+    Ok(values.into_iter().map(PathBuf::from).collect())
+}
+
+fn record_managed_configs(paths: &[PathBuf]) -> Result<()> {
+    let mut all = load_managed_configs().unwrap_or_default();
+    for path in paths {
+        if !all.iter().any(|known| same_memory_path(known, path)) {
+            all.push(path.clone());
+        }
+    }
+    let values: Vec<String> = all
+        .iter()
+        .map(|path| path.to_string_lossy().to_string())
+        .collect();
+    write_parented(
+        &managed_configs_path()?,
+        serde_json::to_string_pretty(&values)?
+            + "
+",
+    )
+}
+
 fn home_dir() -> Result<PathBuf> {
     if let Ok(home) = std::env::var("USERPROFILE") {
         return Ok(PathBuf::from(home));
@@ -249,6 +305,16 @@ fn upsert_json_server(path: &Path, binary: &Path, db: &Path, addr: &str) -> Resu
     let servers_obj = servers
         .as_object_mut()
         .ok_or_else(|| anyhow::anyhow!("mcpServers in {} must be an object", path.display()))?;
+    if let Some(existing) = servers_obj.get("persistent-agent-memory") {
+        if existing
+            .as_object()
+            .is_some_and(|entry| entry.keys().any(|key| key != "command" && key != "args"))
+        {
+            anyhow::bail!(
+                "existing persistent-agent-memory registration contains custom settings; leaving it unchanged"
+            );
+        }
+    }
     servers_obj.insert(
         "persistent-agent-memory".to_string(),
         json!({"command": binary.to_string_lossy(), "args": ["--db", db.to_string_lossy(), "mcp", "--api-url", format!("http://{addr}")]}),
@@ -277,6 +343,13 @@ fn upsert_toml_server(path: &Path, binary: &Path, db: &Path, addr: &str) -> Resu
     } else {
         String::new()
     };
+    if toml_table_exists(&existing, "mcp_servers.persistent-agent-memory")
+        && !toml_table_is_simple(&existing, "mcp_servers.persistent-agent-memory")
+    {
+        anyhow::bail!(
+            "existing persistent-agent-memory registration contains custom settings; leaving it unchanged"
+        );
+    }
     let without = remove_toml_table(&existing, "mcp_servers.persistent-agent-memory");
     let block = format!(
         r#"[mcp_servers.persistent-agent-memory]
@@ -306,6 +379,35 @@ fn remove_toml_server(path: &Path) -> Result<bool> {
     }
     write_parented(path, updated)?;
     Ok(true)
+}
+
+fn toml_table_exists(input: &str, table: &str) -> bool {
+    let header = format!("[{table}]");
+    input.lines().any(|line| line.trim() == header)
+}
+
+fn toml_table_is_simple(input: &str, table: &str) -> bool {
+    let header = format!("[{table}]");
+    let mut inside = false;
+    for line in input.lines() {
+        let trimmed = line.trim();
+        if trimmed == header {
+            inside = true;
+            continue;
+        }
+        if inside && is_toml_table_header(trimmed) {
+            break;
+        }
+        if inside
+            && !trimmed.is_empty()
+            && !trimmed.starts_with('#')
+            && !trimmed.starts_with("command =")
+            && !trimmed.starts_with("args =")
+        {
+            return false;
+        }
+    }
+    true
 }
 
 fn remove_toml_table(input: &str, table: &str) -> String {
