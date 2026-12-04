@@ -425,7 +425,7 @@ fn remove_toml_table(input: &str, table: &str) -> String {
         if skipping {
             if is_toml_table_header(trimmed) {
                 skipping = false;
-                output.extend(pending_comments.drain(..));
+                output.append(&mut pending_comments);
                 output.push(line);
             } else if trimmed.is_empty() || trimmed.starts_with('#') {
                 pending_comments.push(line);
