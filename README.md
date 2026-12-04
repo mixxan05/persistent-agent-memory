@@ -137,7 +137,7 @@ Generische MCP-Konfiguration:
   "mcpServers": {
     "persistent-agent-memory": {
       "command": "pam",
-      "args": ["mcp"]
+      "args": ["mcp", "--api-url", "http://127.0.0.1:4789"]
     }
   }
 }
@@ -149,7 +149,7 @@ Je nach Agent heißt die Datei oder der Registrierungsbefehl anders. Beispiele:
 - **Claude Code:** MCP-Server mit dem jeweiligen `claude mcp`-Befehl oder der Konfiguration registrieren.
 - **Codex und andere MCP-fähige Clients:** denselben stdio-Befehl `pam mcp` eintragen.
 
-`pam activate` trägt diese MCP-Konfiguration automatisch mit dem absoluten Pfad des aktivierten Binaries ein. Zusätzlich sendet der MCP-Server beim `initialize` eine `instructions`-Nachricht, die Agents auffordert, vor Aufgaben `memory_context` und nach abgeschlossener Arbeit `memory_store` zu verwenden.
+`pam activate` trägt diese MCP-Konfiguration automatisch mit dem absoluten Pfad des aktivierten Binaries ein und verweist MCP-Prozesse dabei auf die laufende HTTP-API, damit sie nicht ebenfalls exklusiv dieselbe Datenbankdatei öffnen. Ein manueller Offline-MCP ohne laufenden Dienst kann weiterhin nur `pam mcp` verwenden. Zusätzlich sendet der MCP-Server beim `initialize` eine `instructions`-Nachricht, die Agents auffordert, vor Aufgaben `memory_context` und nach abgeschlossener Arbeit `memory_store` zu verwenden.
 
 Für Claude und Codex hinterlegt die Aktivierung zusätzlich einen verwalteten globalen Regelblock. Er ist mit `PERSISTENT-AGENT-MEMORY:BEGIN/END` markiert und wird durch `pam deactivate` wieder entfernt, ohne umgebende Inhalte zu überschreiben.
 
