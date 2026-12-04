@@ -565,8 +565,18 @@ fn disable_autostart() -> Result<()> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
+fn xdg_autostart_path() -> Result<PathBuf> {
+    let base = std::env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or(home_dir()?.join(".config"));
+    Ok(base.join("autostart/persistent-agent-memory.desktop"))
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 fn enable_autostart(binary: &Path, db: &Path, addr: &str) -> Result<String> {
-    let path = home_dir()?.join(".config/autostart/persistent-agent-memory.desktop");
+    let path = xdg_autostart_path()?;
     let desktop = format!(
         "[Desktop Entry]\nType=Application\nName=Persistent Agent Memory\nExec=\"{}\" --db \"{}\" serve --addr {}\nX-GNOME-Autostart-enabled=true\n",
         binary.display(),
@@ -579,7 +589,7 @@ fn enable_autostart(binary: &Path, db: &Path, addr: &str) -> Result<String> {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn disable_autostart() -> Result<()> {
-    let path = home_dir()?.join(".config/autostart/persistent-agent-memory.desktop");
+    let path = xdg_autostart_path()?;
     if path.exists() {
         fs::remove_file(path)?;
     }
