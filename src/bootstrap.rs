@@ -721,6 +721,12 @@ fn write_parented(path: &Path, content: String) -> Result<()> {
     let temp = sibling_path(path, "tmp");
     let backup = sibling_path(path, "backup");
     fs::write(&temp, content).with_context(|| format!("writing temporary {}", temp.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&temp, fs::Permissions::from_mode(0o600))
+            .with_context(|| format!("securing temporary {}", temp.display()))?;
+    }
     let had_existing = path.exists();
     if had_existing {
         fs::rename(path, &backup)
