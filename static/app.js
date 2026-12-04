@@ -4,7 +4,7 @@ const toast = document.querySelector('#toast');
 
 function storageGet(key) {
   try {
-    return window.storageGet(key);
+    return window.localStorage.getItem(key);
   } catch (_) {
     return null;
   }
@@ -12,7 +12,7 @@ function storageGet(key) {
 
 function storageSet(key, value) {
   try {
-    window.storageSet(key, value);
+    window.localStorage.setItem(key, value);
   } catch (_) {}
 }
 
