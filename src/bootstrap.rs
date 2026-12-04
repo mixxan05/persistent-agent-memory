@@ -762,7 +762,7 @@ mod tests {
     #[test]
     fn toml_table_removal_preserves_other_tables() {
         let input = "model = \"x\"\n\n[mcp_servers.persistent-agent-memory]\ncommand = \"pam\"\n\n[mcp_servers.other]\ncommand = \"other\"\n";
-        let out = remove_toml_table(input, "mcp_servers.persistent-agent-memory");
+        let out = remove_toml_table(input).unwrap();
         assert!(!out.contains("persistent-agent-memory"));
         assert!(out.contains("[mcp_servers.other]"));
         assert!(out.contains("model = \"x\""));
@@ -776,10 +776,25 @@ command = \"pam\"
 [mcp_servers.other] # inline comment
 command = \"other\"
 ";
-        let out = remove_toml_table(input, "mcp_servers.persistent-agent-memory");
+        let out = remove_toml_table(input).unwrap();
         assert!(out.contains("# owner comment"));
         assert!(out.contains("[mcp_servers.other] # inline comment"));
         assert!(out.contains("command = \"other\""));
+    }
+
+    #[test]
+    fn toml_table_removal_ignores_table_headers_inside_strings() {
+        let input = r#"instructions = """
+example:
+[mcp_servers.persistent-agent-memory]
+command = "documentation only"
+"""
+model = "x"
+"#;
+        let out = remove_toml_table(input).unwrap();
+        assert!(out.contains("documentation only"));
+        assert!(out.contains("\"\"\""));
+        assert!(out.contains("model = \"x\""));
     }
 
     #[test]
