@@ -450,10 +450,12 @@ fn remove_toml_table(input: &str) -> Result<String> {
             return Ok(input.to_string());
         };
         let removed = servers.remove_entry("persistent-agent-memory");
-        if let Some((_, item)) = removed {
-            if let Some(prefix) = item_prefix(&item, input).filter(|prefix| prefix.contains('#')) {
-                if let Some((_, next)) = servers.iter_mut().nth(index) {
-                    prepend_item_prefix(next, &prefix, input);
+        if let Some((key, item)) = removed {
+            if let Some(prefix) =
+                entry_prefix(&key, &item, input).filter(|prefix| prefix.contains('#'))
+            {
+                if let Some((key, next)) = servers.iter_mut().nth(index) {
+                    prepend_entry_prefix(key, next, &prefix, input);
                 } else {
                     orphaned_prefix = Some(prefix);
                 }
@@ -466,8 +468,13 @@ fn remove_toml_table(input: &str) -> Result<String> {
             .position(|(key, _)| key == "mcp_servers")
             .or(parent_index);
         if let Some(parent_index) = current_parent_index {
-            if let Some((_, next)) = document.as_table_mut().iter_mut().nth(parent_index + 1) {
-                prepend_item_prefix(next, orphaned_prefix.as_deref().unwrap_or_default(), input);
+            if let Some((key, next)) = document.as_table_mut().iter_mut().nth(parent_index + 1) {
+                prepend_entry_prefix(
+                    key,
+                    next,
+                    orphaned_prefix.as_deref().unwrap_or_default(),
+                    input,
+                );
                 orphaned_prefix = None;
             }
         }
@@ -482,22 +489,36 @@ fn remove_toml_table(input: &str) -> Result<String> {
     Ok(output)
 }
 
-fn item_prefix(item: &toml_edit::Item, input: &str) -> Option<String> {
+fn entry_prefix(key: &toml_edit::Key, item: &toml_edit::Item, input: &str) -> Option<String> {
     match item {
-        toml_edit::Item::Table(table) => decor_prefix(table.decor(), input),
-        toml_edit::Item::Value(value) => decor_prefix(value.decor(), input),
+        toml_edit::Item::Table(table) => {
+            decor_prefix(table.decor(), input).or_else(|| decor_prefix(key.leaf_decor(), input))
+        }
+        toml_edit::Item::Value(value) => {
+            decor_prefix(key.leaf_decor(), input).or_else(|| decor_prefix(value.decor(), input))
+        }
         toml_edit::Item::ArrayOfTables(array) => array
             .iter()
             .next()
-            .and_then(|table| decor_prefix(table.decor(), input)),
+            .and_then(|table| decor_prefix(table.decor(), input))
+            .or_else(|| decor_prefix(key.leaf_decor(), input)),
         toml_edit::Item::None => None,
     }
 }
 
-fn prepend_item_prefix(item: &mut toml_edit::Item, prefix: &str, input: &str) {
+fn prepend_entry_prefix(
+    mut key: toml_edit::KeyMut<'_>,
+    item: &mut toml_edit::Item,
+    prefix: &str,
+    input: &str,
+) {
     match item {
-        toml_edit::Item::Table(table) => prepend_decor_prefix(table.decor_mut(), prefix, input),
-        toml_edit::Item::Value(value) => prepend_decor_prefix(value.decor_mut(), prefix, input),
+        toml_edit::Item::Table(table) if !table.is_dotted() => {
+            prepend_decor_prefix(table.decor_mut(), prefix, input)
+        }
+        toml_edit::Item::Table(_) | toml_edit::Item::Value(_) => {
+            prepend_decor_prefix(key.leaf_decor_mut(), prefix, input)
+        }
         toml_edit::Item::ArrayOfTables(array) => {
             if let Some(table) = array.iter_mut().next() {
                 prepend_decor_prefix(table.decor_mut(), prefix, input);
@@ -963,6 +984,23 @@ command = "other"
         let other = out.find("[mcp_servers.other]").unwrap();
         assert!(note < pam && pam < other);
         assert!(out.contains("--api-url"));
+    }
+
+    #[test]
+    fn toml_table_removal_preserves_comments_before_inline_entries() {
+        let input = r#"model = "x"
+
+# user note
+[mcp_servers.persistent-agent-memory]
+command = "pam"
+
+[mcp_servers]
+other = { command = "other" }
+"#;
+        let out = remove_toml_table(input).unwrap();
+        assert!(out.contains("# user note"));
+        assert!(out.contains(r#"other = { command = "other" }"#));
+        toml::from_str::<toml::Value>(&out).unwrap();
     }
 
     #[test]
