@@ -19,7 +19,7 @@ function storageSet(key, value) {
 const translations = {
   en: {
     brandSubtitle: 'Persistent Agent Memory', navCapture: 'Capture', navMemories: 'Memories', statusLabel: 'Status', statsLabel: 'Memory bank',
-    statMemories: 'Memories', statTerms: 'Index terms', statCompression: 'Compression', statEvents: 'Audit events', languageLabel: 'Language',
+    statMemories: 'Memories', statTerms: 'Index terms', statCompression: 'Compression', statEvents: 'Audit events', languageLabel: 'Language', themeLabel: 'Theme', light: 'Light', dark: 'Dark',
     overline: 'Local-first memory infrastructure', pageTitle: 'Memory', pageSubtitle: 'Capture, retrieve and refine knowledge across every coding agent.',
     optimize: 'Optimize', export: 'Export', captureTitle: 'Capture memory', captureSubtitle: 'Deduplicated, compressed and indexed immediately.',
     title: 'Title', content: 'Content', agent: 'Agent', project: 'Project', kind: 'Kind', tags: 'Tags', save: 'Save memory',
@@ -31,7 +31,7 @@ const translations = {
   },
   de: {
     brandSubtitle: 'Persistentes Agenten-Gedächtnis', navCapture: 'Speichern', navMemories: 'Erinnerungen', statusLabel: 'Status', statsLabel: 'Gedächtnis',
-    statMemories: 'Erinnerungen', statTerms: 'Indexterme', statCompression: 'Kompression', statEvents: 'Audit-Events', languageLabel: 'Sprache',
+    statMemories: 'Erinnerungen', statTerms: 'Indexterme', statCompression: 'Kompression', statEvents: 'Audit-Events', languageLabel: 'Sprache', themeLabel: 'Modus', light: 'Hell', dark: 'Dunkel',
     overline: 'Lokale Memory-Infrastruktur', pageTitle: 'Memory', pageSubtitle: 'Wissen über alle Coding-Agenten hinweg speichern, abrufen und verbessern.',
     optimize: 'Optimieren', export: 'Export', captureTitle: 'Erinnerung speichern', captureSubtitle: 'Sofort dedupliziert, komprimiert und indexiert.',
     title: 'Titel', content: 'Inhalt', agent: 'Agent', project: 'Projekt', kind: 'Art', tags: 'Tags', save: 'Speichern',
@@ -45,6 +45,10 @@ const translations = {
 
 let language = storageGet('pam_language') || 'en';
 if (!translations[language]) language = 'en';
+let theme = storageGet('pam_theme');
+if (!['light', 'dark'].includes(theme)) {
+  theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
 let lastQuery = null;
 let memoryItems = null;
 let memoryViewMode = 'recent';
@@ -141,6 +145,7 @@ function escapeHtml(value) {
 async function loadStats() {
   try {
     const stats = await api('/api/v1/stats');
+    latestStats = stats;
     document.querySelector('#statMemories').textContent = stats.memories;
     document.querySelector('#statTerms').textContent = stats.indexed_terms;
     document.querySelector('#statEvents').textContent = stats.events;
@@ -231,6 +236,13 @@ function refreshMemoryView() {
   }
 }
 
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('.theme-switch button').forEach(button => {
+    button.classList.toggle('active', button.dataset.themeChoice === theme);
+  });
+}
+
 function applyLanguage() {
   document.documentElement.lang = language;
   document.querySelectorAll('[data-i18n]').forEach(element => {
@@ -255,6 +267,15 @@ document.querySelectorAll('.language-switch button').forEach(button => {
     language = button.dataset.lang;
     storageSet('pam_language', language);
     applyLanguage();
+  });
+});
+
+document.querySelectorAll('.theme-switch button').forEach(button => {
+  button.addEventListener('click', () => {
+    if (button.dataset.themeChoice === theme) return;
+    theme = button.dataset.themeChoice;
+    storageSet('pam_theme', theme);
+    applyTheme();
   });
 });
 
@@ -341,6 +362,7 @@ document.querySelector('#exportLink').addEventListener('click', async event => {
   }
 });
 
+applyTheme();
 applyLanguage();
 loadStats();
 setInterval(checkHealth, 10000);

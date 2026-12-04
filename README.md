@@ -1,136 +1,138 @@
 # Persistent Agent Memory (PAM)
 
-PAM ist ein lokales, agentenagnostisches Langzeitgedächtnis für KI-Coding-Agenten. Es speichert Wissen aus Cursor, Claude Code, Codex, Antigravity und anderen Werkzeugen in einer einzigen lokalen Datenbank und stellt es wieder als kompakten Kontext bereit.
+PAM is a local, agent-agnostic long-term memory for AI coding agents. It stores knowledge from Cursor, Claude Code, Codex, Antigravity, and other tools in one local database and makes it available again as compact context.
 
-## Kernprinzipien
+## Core principles
 
-- **Nichts wird gelöscht:** Erinnerungen werden archiviert statt entfernt; ein append-only Audit-Log protokolliert Erstellung, Duplikate, Import und Feedback.
-- **Speicher sparend:** Inhalte werden LZ4-komprimiert in einer eingebetteten `redb`-Datenbank abgelegt.
-- **Dedupliziert:** BLAKE3-Hashes erkennen exakt gleiche Erinnerungen auch über verschiedene Agenten hinweg.
-- **Effizient abrufbar:** Ein invertierter Token-Index vermeidet Vollscan bei normalen Suchanfragen.
-- **Selbstverstärkend:** Ranking nutzt Relevanz, Wichtigkeit, Aktualität, Konfidenz, Zugriffshäufigkeit und Feedback. Wiederholt negatives Feedback archiviert falsche Erinnerungen automatisch.
-- **Lokal zuerst:** Kein Cloud-Zwang, keine zentrale externe API. Die HTTP-API läuft standardmäßig auf `127.0.0.1`.
+- **Nothing is deleted:** Memories are archived instead of removed; an append-only audit log records creation, duplicates, imports, feedback, and archival.
+- **Storage efficient:** Content is compressed with LZ4 and stored in an embedded `redb` database.
+- **Deduplicated:** BLAKE3 hashes detect identical memories across different agents.
+- **Efficient retrieval:** An inverted token index avoids full scans for normal search requests.
+- **Self-improving:** Ranking uses lexical relevance, importance, recency, confidence, access frequency, and feedback. Repeated negative feedback automatically archives unreliable memories.
+- **Local first:** No required cloud service or external API. The HTTP API binds to `127.0.0.1` by default.
 
-## Komponenten
+## Components
 
-1. **Rust Library und CLI (`pam`)** für Speicherung, Suche, Kontext, Export und Import.
-2. **HTTP-API und Web-UI** unter `http://127.0.0.1:4789` mit eigener Oberfläche und SVG-Icons.
-3. **MCP-Stdio-Server (`pam mcp`)** für Agenten mit Model Context Protocol.
-4. **Append-only Event-Log** für Nachvollziehbarkeit und spätere Wiederherstellung.
+1. **Rust library and CLI (`pam`)** for storage, search, context generation, export, and import.
+2. **HTTP API and web UI** at `http://127.0.0.1:4789` with embedded assets and SVG icons.
+3. **MCP stdio server (`pam mcp`)** for agents that support the Model Context Protocol.
+4. **Append-only event log** for auditability and later recovery.
 
-## Build und Start
+## Build and run
 
-Voraussetzung ist ein aktuelles Rust-Toolchain. Unter Windows funktioniert sowohl MSVC als auch GNU/MinGW; dieses Repo wurde mit `stable-x86_64-pc-windows-gnu` getestet.
+A current Rust toolchain is required. On Windows both MSVC and GNU/MinGW can work; this repository was tested with `stable-x86_64-pc-windows-gnu`.
 
 ```powershell
 cargo test
 cargo run -- serve --addr 127.0.0.1:4789
 ```
 
-Die UI ist danach unter <http://127.0.0.1:4789> erreichbar. Cross-Origin-Zugriffe aus fremden Webseiten sind deaktiviert. Wenn der Server bewusst nicht nur auf Loopback laufen soll, ist `PAM_API_TOKEN` Pflicht; Clients senden ihn als `Authorization: Bearer <token>` oder `x-api-key`. Da PAM selbst nur HTTP spricht, sollte Netzwerkzugriff über einen TLS-Reverse-Proxy laufen. Direkter Klartext-Netzwerkbetrieb ist zusätzlich nur mit dem ausdrücklichen Opt-in `PAM_ALLOW_INSECURE_HTTP=1` möglich.
+The UI is then available at <http://127.0.0.1:4789>. Cross-origin access from unrelated websites is disabled. If the server is intentionally bound beyond loopback, `PAM_API_TOKEN` is required; clients send it as `Authorization: Bearer <token>` or `x-api-key`. PAM itself speaks plain HTTP, so network access should be terminated by a TLS reverse proxy. Direct plaintext network operation additionally requires the explicit opt-in `PAM_ALLOW_INSECURE_HTTP=1`.
 
-Die Datenbank liegt standardmäßig hier:
+Default database locations:
 
 - Windows: `%APPDATA%\persistent-agent-memory\memory.redb`
-- Unix-artig: `~/.local/share/persistent-agent-memory/memory.redb`
+- Unix-like systems: `~/.local/share/persistent-agent-memory/memory.redb`
 
-Ein alternativer Pfad:
+Use a custom path:
 
 ```powershell
-pam --db D:\memory\agent-memory.redb serve
+pam --db D:/memory/agent-memory.redb serve
 ```
 
-Die Umgebungsvariable `PAM_DB` hat denselben Effekt.
+The `PAM_DB` environment variable has the same effect.
 
-## Portable Aktivierung ohne Zusatzsoftware
+## Portable activation without additional software
 
-PAM besteht aus einem einzigen portablen Binary. UI, Schriftart, Icons, Datenbanktreiber und Logik sind eingebettet; es werden keine Cloud-Dienste, Docker-Container, Datenbankserver oder zusätzlichen Runtimes benötigt. Unter Windows hängt das Binary nur von System-DLLs ab.
+PAM is a single portable binary. The UI, font, icons, database driver, and application logic are embedded; no cloud services, Docker containers, database servers, or additional runtimes are required. On Windows the binary only depends on system DLLs.
 
-Einmalig aktivieren:
+Activate once:
 
 ```powershell
 pam activate
-# oder mit explizitem Datenbankpfad:
+# or with an explicit database path:
 pam --db D:/memory/agent-memory.redb activate
 ```
 
-Das Kommando kopiert das Binary in den Benutzer-Datenordner, registriert einen benutzerweiten Autostart, startet den lokalen Dienst sofort und hinterlegt MCP-Konfigurationen für unterstützte Agents. Unter Windows wird dafür `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` verwendet; auf macOS ein LaunchAgent; auf Linux eine XDG-Autostart-Datei. Keine Administratorrechte sind nötig.
+Activation copies the binary into the user data directory, registers per-user autostart, starts the local service immediately, and writes MCP configuration for supported agents. Windows uses `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; macOS uses a LaunchAgent; Linux uses an XDG autostart file. Administrator rights are not required.
 
-Zum Entfernen der Autostart- und Agenten-Registrierungen:
+Remove autostart and managed agent registrations:
 
 ```powershell
 pam deactivate
 ```
 
-Wichtige Grenze: Nach der Aktivierung ist PAM immer aktiv und die Agents müssen nicht manuell an den Speicher erinnert werden, sofern sie MCP-Server-Anweisungen oder globale Regeln automatisch laden. Cursor und Claude Code lesen `~/.cursor/mcp.json` bzw. `~/.claude.json`; Codex liest `~/.codex/config.toml`. Zusätzlich werden unterstützte globale Regeln für Claude (`~/.claude/CLAUDE.md`) und Codex (`~/.codex/AGENTS.md`) mit einem markierten PAM-Block versehen. Cursor besitzt dagegen keine dokumentierte lokale Datei für globale User-Rules; dort stellt PAM die MCP-Werkzeuge, Beschreibungen und Server-Instructions bereit, kann aber nicht erzwingen, dass jede Cursor-Version sie automatisch verwendet. Agents ohne MCP- oder Hook-Unterstützung können nicht vollständig automatisch erfasst werden.
+Important boundary: after activation PAM is always active and agents do not need to be reminded manually, provided they automatically load MCP server instructions or global rules. Cursor and Claude Code read `~/.cursor/mcp.json` and `~/.claude.json`; Codex reads `~/.codex/config.toml`. Activation also installs managed global rules for Claude (`~/.claude/CLAUDE.md`) and Codex (`~/.codex/AGENTS.md`). Cursor has no documented local file for global user rules; PAM provides MCP tools, descriptions, and server instructions there, but cannot force every Cursor version to use them automatically. Agents without MCP or hook support cannot be captured completely automatically.
 
 ## CLI
 
 ```powershell
-# Explizit speichern
-pam add --agent claude-code --project mein-projekt --kind decision `
-  --title "Datenbank bleibt lokal" `
-  --content "Das Projekt nutzt redb statt eines externen Datenbankservers." `
+# Store explicitly
+pam add --agent claude-code --project my-project --kind decision `
+  --title "Database remains local" `
+  --content "The project uses redb instead of an external database server." `
   --tags rust,memory,architecture --importance 0.9
 
-# Stdin automatisch als Erinnerung erfassen
-type agent-output.log | pam capture --agent cursor --project mein-projekt --source transcript
+# Capture stdin automatically as a memory
+type agent-output.log | pam capture --agent cursor --project my-project --source transcript
 
-# Suchen
-pam search "welche datenbank" --project mein-projekt
+# Search
+pam search "which database" --project my-project
 
-# Kompaktes Kontextpaket für einen Prompt erzeugen
-pam context "aktuelle architektur und wichtige entscheidungen" --max-items 8 --max-chars 8000
+# Build a compact context package for a prompt
+pam context "current architecture and important decisions" --max-items 8 --max-chars 8000
 
-# Feedback verstärkt oder schwächt Erinnerungen
+# Strengthen or weaken memories
 pam feedback <id> --helpful true
-pam feedback <id> --helpful false --note "veraltet"
+pam feedback <id> --helpful false --note "outdated"
 
-# Wartung und Sicherung
+# Maintenance and backup
 pam stats
 pam optimize
 pam export --output backup.jsonl
 pam import backup.jsonl
 ```
 
-## HTTP-API
+## HTTP API
 
-Basis-URL: `http://127.0.0.1:4789/api/v1`
+Base URL: `http://127.0.0.1:4789/api/v1`
 
-| Methode | Pfad | Zweck |
+| Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/memories` | Erinnerung speichern |
-| `GET` | `/memories` | Neueste Erinnerungen auflisten |
-| `GET` | `/memories/{id}` | Einzelne Erinnerung lesen |
-| `DELETE` | `/memories/{id}` | Archivieren, nicht löschen |
-| `POST` | `/memories/{id}/feedback` | Verstärken oder schwächen |
-| `POST` | `/search` | Suche mit Filtern |
-| `POST` | `/context` | Kompaktes Kontextpaket erzeugen |
-| `GET` | `/stats` | Speicher-, Index- und Kompressionsdaten |
-| `POST` | `/optimize` | Index neu aufbauen |
-| `GET` | `/events` | Append-only Audit-Log lesen |
-| `GET` | `/export` | JSONL-Export |
-| `POST` | `/import` | JSONL importieren |
+| `POST` | `/memories` | Store a memory |
+| `GET` | `/memories` | List recent memories |
+| `GET` | `/memories/{id}` | Read one memory |
+| `DELETE` | `/memories/{id}` | Archive without deleting |
+| `POST` | `/memories/{id}/feedback` | Strengthen or weaken |
+| `POST` | `/search` | Search with filters |
+| `POST` | `/context` | Build a compact context package |
+| `GET` | `/stats` | Storage, index, and compression statistics |
+| `POST` | `/optimize` | Rebuild the index |
+| `GET` | `/events` | Read the append-only audit log |
+| `GET` | `/export` | Export JSONL |
+| `POST` | `/import` | Import JSONL |
 
-Beispiel:
+Example:
 
 ```powershell
 curl.exe -X POST http://127.0.0.1:4789/api/v1/context `
   -H "content-type: application/json" `
-  -d '{"query":"projekt setup rust linker","max_items":5,"max_chars":4000}'
+  -d '{"query":"project setup rust linker","max_items":5,"max_chars":4000}'
 ```
 
-## MCP-Integration für Agenten
+The public health endpoint reports service status, version, and a random local database identity. It does not expose the database path.
 
-`pam mcp` startet einen MCP-Server über stdio mit diesen Tools:
+## MCP integration for agents
 
-- `memory_store` — Erinnerung persistent speichern
-- `memory_search` — Erinnerungen suchen
-- `memory_context` — kompakten Kontext für die aktuelle Aufgabe erzeugen
-- `memory_feedback` — Erinnerungen verstärken oder archivieren lassen
-- `memory_stats` — Speicherzustand prüfen
+`pam mcp` starts an MCP server over stdio with these tools:
 
-Generische MCP-Konfiguration:
+- `memory_store` — persist a memory
+- `memory_search` — search memories
+- `memory_context` — build compact context for the current task
+- `memory_feedback` — strengthen memories or let them be archived
+- `memory_stats` — inspect storage state
+
+Generic MCP configuration:
 
 ```json
 {
@@ -143,49 +145,49 @@ Generische MCP-Konfiguration:
 }
 ```
 
-Je nach Agent heißt die Datei oder der Registrierungsbefehl anders. Beispiele:
+The exact file or registration command depends on the agent. Examples:
 
-- **Cursor:** MCP-Server in den MCP-Einstellungen oder der projekt-/benutzerweiten MCP-Konfiguration eintragen.
-- **Claude Code:** MCP-Server mit dem jeweiligen `claude mcp`-Befehl oder der Konfiguration registrieren.
-- **Codex und andere MCP-fähige Clients:** denselben stdio-Befehl `pam mcp` eintragen.
+- **Cursor:** Add the MCP server in the MCP settings or project/user MCP configuration.
+- **Claude Code:** Register the MCP server with the relevant `claude mcp` command or configuration.
+- **Codex and other MCP-capable clients:** Configure the same `pam mcp` stdio command.
 
-`pam activate` trägt diese MCP-Konfiguration automatisch mit dem absoluten Pfad des aktivierten Binaries ein und verweist MCP-Prozesse dabei auf die laufende HTTP-API, damit sie nicht ebenfalls exklusiv dieselbe Datenbankdatei öffnen. Ein manueller Offline-MCP ohne laufenden Dienst kann weiterhin nur `pam mcp` verwenden. Zusätzlich sendet der MCP-Server beim `initialize` eine `instructions`-Nachricht, die Agents auffordert, vor Aufgaben `memory_context` und nach abgeschlossener Arbeit `memory_store` zu verwenden.
+`pam activate` writes this MCP configuration automatically with the absolute path of the activated binary. MCP processes are pointed at the running HTTP API so they do not also open the same database file exclusively. A manual offline MCP process can still use plain `pam mcp` when no service is running. During `initialize`, the MCP server also sends instructions asking agents to call `memory_context` before tasks and `memory_store` after completed work.
 
-Für Claude und Codex hinterlegt die Aktivierung zusätzlich einen verwalteten globalen Regelblock. Er ist mit `PERSISTENT-AGENT-MEMORY:BEGIN/END` markiert und wird durch `pam deactivate` wieder entfernt, ohne umgebende Inhalte zu überschreiben.
+For Claude and Codex, activation additionally installs a managed global rule block. It is marked with `PERSISTENT-AGENT-MEMORY:BEGIN/END` and is removed by `pam deactivate` without overwriting surrounding content.
 
-Wichtig: MCP stellt die Werkzeuge bereit; ob ein bestimmter Agent sie wirklich bei jeder Aufgabe aufruft, hängt von dessen Regeln, Hooks und Client-Verhalten ab. Für Clients ohne zuverlässige automatische MCP-Nutzung kann `pam capture` in Wrapper-Skripten oder Agenten-Hooks verwendet werden. Eine Garantie für vollständig unsichtbare Erfassung jeder beliebigen Agenten-Anwendung ist ohne clientseitige Integrationspunkte technisch nicht möglich.
+Important: MCP makes the tools available; whether a particular agent actually calls them for every task depends on that agent's rules, hooks, and client behavior. For clients without reliable automatic MCP use, `pam capture` can be integrated into wrapper scripts or agent hooks. Completely invisible capture of every possible agent application is technically impossible without client-side integration points.
 
-## Datenmodell
+## Data model
 
-Jede Erinnerung enthält:
+Each memory contains:
 
-- Identität und BLAKE3-Dedupe-Hash
-- Agent, Projekt, Session, Art, Titel, Inhalt und Tags
-- Wichtigkeit und Konfidenz
-- Zugriffszähler sowie positive/negative Feedbackzähler
-- Erstellungs-, Änderungs- und letztes Zugriffsdatum
-- Archivierungsflag statt physischer Löschung
+- Identity and BLAKE3 dedupe hash
+- Agent, project, session, kind, title, content, and tags
+- Importance and confidence
+- Access count plus positive and negative feedback counters
+- Creation, update, and last-access timestamps
+- An archive flag instead of physical deletion
 
-Zusätzlich speichert PAM jedes Ereignis in einer append-only Tabelle. Dadurch bleibt nachvollziehbar, wann eine Erinnerung erstellt, importiert, als Duplikat erkannt, bewertet oder archiviert wurde.
+PAM also stores every event in an append-only table. This makes it possible to trace when a memory was created, imported, detected as a duplicate, rated, or archived.
 
-## Effizienzmodell
+## Efficiency model
 
-- **LZ4:** schnelle Kompression mit niedriger CPU-Last
-- **redb:** eingebettete, transaktionale Key-Value-Datenbank ohne separaten Server
-- **Invertierter Index:** Token zu Memory-IDs; Suche lädt nur Kandidaten
-- **Truncate-512:** maximal 512 eindeutige Indexterme pro Erinnerung verhindern Indexexplosion bei sehr langen Transkripten
-- **Kontextbudget:** `memory_context` und `pam context` begrenzen Items und Zeichen strikt
-- **Automatische Optimierung:** Der Server baut den Index stündlich im Hintergrund neu auf; zusätzlich kann `POST /optimize` oder `pam optimize` manuell laufen
+- **LZ4:** fast compression with low CPU overhead
+- **redb:** embedded transactional key-value database without a separate server
+- **Inverted index:** token-to-memory-ID mapping; search loads only candidates
+- **Truncate-512:** at most 512 unique index terms per memory prevent index explosion for very long transcripts
+- **Context budget:** `memory_context` and `pam context` strictly limit items and characters
+- **Automatic optimization:** the server rebuilds the index hourly in the background; `POST /optimize` or `pam optimize` can also run manually
 
-## Sicherheit und Grenzen
+## Security and limitations
 
-- Die Datenbank ist aktuell nicht verschlüsselt. Speichere keine Passwörter, Tokens oder privaten Schlüssel. Eine spätere Version sollte Secret-Erkennung und optional verschlüsselte Felder erhalten.
-- Der Standardbind auf `127.0.0.1` behandelt lokale Prozesse als Vertrauensgrenze; sie könnten die lokale Datenbank ohnehin direkt lesen. Für jede nicht-loopback Adresse verweigert PAM den Start ohne `PAM_API_TOKEN`.
-- Die Suche ist lexical/statistisch, noch keine Vektor- oder Embedding-Suche. Dadurch bleibt sie lokal, schnell und klein, erkennt aber semantische Synonyme schwächer.
-- „Automatisch für jeden Agenten“ ist nur so vollständig wie die Integration des jeweiligen Agenten. PAM bietet MCP, HTTP und Stdin-Capture; clientseitige Hooks oder Regeln müssen diese Schnittstellen aufrufen.
-- Mehrere Prozesse sollten nicht gleichzeitig dieselbe `redb`-Datei öffnen. Für parallele Agenten ist der bevorzugte Weg ein laufender `pam serve`-Prozess, während Hooks die HTTP-API nutzen.
+- The database is not currently encrypted. Do not store passwords, tokens, or private keys. A later version should add secret detection and optionally encrypted fields.
+- The default loopback binding treats local processes as the trust boundary because they could read the local database directly. For any non-loopback address, PAM refuses to start without `PAM_API_TOKEN`.
+- Search is lexical/statistical, not vector or embedding search. This keeps it local, fast, and small, but semantic synonyms are weaker.
+- "Automatic for every agent" is only as complete as the integration of each agent. PAM provides MCP, HTTP, and stdin capture; client-side hooks or rules must call these interfaces.
+- Multiple processes should not open the same `redb` file directly at the same time. For parallel agents, the preferred model is one running `pam serve` process while hooks and MCP processes use the HTTP API.
 
-## Entwicklung
+## Development
 
 ```powershell
 cargo fmt --check
@@ -193,7 +195,7 @@ cargo test
 cargo clippy -- -D warnings
 ```
 
-Auf dieser Windows-Umgebung wurde mit GNU/MinGW getestet:
+On this Windows environment, GNU/MinGW was tested with:
 
 ```powershell
 rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
@@ -202,10 +204,10 @@ cargo +stable-x86_64-pc-windows-gnu test --target x86_64-pc-windows-gnu
 
 ## Roadmap
 
-- Secret-Redaction vor dem Speichern
-- optionale AES-GCM-Verschlüsselung at rest
-- Embedding-/Hybrid-Suche ohne Cloud-Zwang
-- signierte Exporte und inkrementelle Backups
-- Datei-Watcher für agentenspezifische Transkriptverzeichnisse
-- native Hook-Installer für Cursor, Claude Code und Codex
-- Multi-Machine-Synchronisation mit Konfliktauflösung
+- Secret redaction before storage
+- Optional AES-GCM encryption at rest
+- Embedding/hybrid search without a cloud requirement
+- Signed exports and incremental backups
+- File watchers for agent-specific transcript directories
+- Native hook installers for Cursor, Claude Code, and Codex
+- Multi-machine synchronization with conflict resolution

@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PAM — Persistent Agent Memory</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>
+    (() => {
+      let theme = 'light';
+      try {
+        theme = window.localStorage.getItem('pam_theme')
+          || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch (_) {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -50,6 +62,11 @@
         <div class="language-switch" role="group" aria-label="Language">
           <button type="button" data-lang="en" class="active">EN</button>
           <button type="button" data-lang="de">DE</button>
+        </div>
+        <div class="section-label theme-label" data-i18n="themeLabel">Theme</div>
+        <div class="theme-switch" role="group" aria-label="Theme">
+          <button type="button" data-theme-choice="light" data-i18n="light">Light</button>
+          <button type="button" data-theme-choice="dark" data-i18n="dark">Dark</button>
         </div>
       </div>
     </aside>
