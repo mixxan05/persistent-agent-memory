@@ -769,12 +769,8 @@ const MEMORY_ENCODING_LZ4: u8 = 1;
 fn encode_memory(memory: &MemoryRecord) -> Result<Vec<u8>> {
     let serialized = serde_json::to_vec(memory)?;
     let compressed = compress_prepend_size(&serialized);
-    if compressed.len() + MEMORY_ENCODING_MAGIC.len() + 1 < serialized.len() {
-        let mut encoded = Vec::with_capacity(compressed.len() + MEMORY_ENCODING_MAGIC.len() + 1);
-        encoded.extend_from_slice(MEMORY_ENCODING_MAGIC);
-        encoded.push(MEMORY_ENCODING_LZ4);
-        encoded.extend_from_slice(&compressed);
-        Ok(encoded)
+    if compressed.len() < serialized.len() {
+        Ok(compressed)
     } else {
         Ok(serialized)
     }
@@ -976,7 +972,7 @@ mod tests {
         let memory = test_record(&"persistent agent memory repetition ".repeat(160));
         let serialized = serde_json::to_vec(&memory).unwrap();
         let encoded = encode_memory(&memory).unwrap();
-        assert!(encoded.starts_with(MEMORY_ENCODING_MAGIC));
+        assert!(!encoded.starts_with(MEMORY_ENCODING_MAGIC));
         assert!(encoded.len() < serialized.len() / 2);
         assert_eq!(decode_memory(&encoded).unwrap().content, memory.content);
     }
@@ -988,15 +984,61 @@ mod tests {
         let decoded = decode_memory(&legacy).unwrap();
         assert_eq!(decoded.id, memory.id);
         assert_eq!(decoded.content, memory.content);
+
+        let mut wrapped = MEMORY_ENCODING_MAGIC.to_vec();
+        wrapped.push(MEMORY_ENCODING_LZ4);
+        wrapped.extend_from_slice(&legacy);
+        assert_eq!(decode_memory(&wrapped).unwrap().content, memory.content);
+    }
+
+    #[test]
+    fn optimize_keeps_already_efficient_legacy_compression() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+        let memory = test_record(&"repeated legacy compression content ".repeat(120));
+        store.insert_existing(memory.clone()).unwrap();
+        let legacy = compress_prepend_size(&serde_json::to_vec(&memory).unwrap());
+        {
+            let txn = store.db.begin_write().unwrap();
+            {
+                let mut memories = txn.open_table(MEMORIES).unwrap();
+                memories
+                    .insert(memory.id.as_str(), legacy.as_slice())
+                    .unwrap();
+            }
+            txn.commit().unwrap();
+        }
+
+        let report = store.optimize().unwrap();
+        assert!(!report.compacted);
+        let read = store.db.begin_read().unwrap();
+        let table = read.open_table(MEMORIES).unwrap();
+        let stored = table
+            .get(memory.id.as_str())
+            .unwrap()
+            .unwrap()
+            .value()
+            .to_vec();
+        assert_eq!(stored, legacy);
     }
 
     #[test]
     fn optimize_rewrites_legacy_rows_adaptively_only_once() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
-        let memory = test_record("legacy row to optimize");
+        let mut random = 0x9e3779b9u32;
+        let noise: String = (0..65536)
+            .map(|_| {
+                random ^= random << 13;
+                random ^= random >> 17;
+                random ^= random << 5;
+                (b'a' + (random % 26) as u8) as char
+            })
+            .collect();
+        let memory = test_record(&noise);
         store.insert_existing(memory.clone()).unwrap();
         let serialized = serde_json::to_vec(&memory).unwrap();
+        assert_eq!(encode_memory(&memory).unwrap(), serialized);
         let legacy = compress_prepend_size(&serialized);
         {
             let txn = store.db.begin_write().unwrap();
