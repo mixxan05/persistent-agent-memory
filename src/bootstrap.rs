@@ -306,20 +306,34 @@ fn remove_toml_table(input: &str, table: &str) -> String {
     let header = format!("[{table}]");
     let mut output = Vec::new();
     let mut skipping = false;
+    let mut pending_comments = Vec::new();
     for line in input.lines() {
         let trimmed = line.trim();
         if trimmed == header {
             skipping = true;
+            pending_comments.clear();
             continue;
         }
-        if skipping && trimmed.starts_with('[') && trimmed.ends_with(']') {
-            skipping = false;
-        }
-        if !skipping {
+        if skipping {
+            if is_toml_table_header(trimmed) {
+                skipping = false;
+                output.extend(pending_comments.drain(..));
+                output.push(line);
+            } else if trimmed.is_empty() || trimmed.starts_with('#') {
+                pending_comments.push(line);
+            }
+        } else {
             output.push(line);
         }
     }
-    output.join("\n")
+    output.join(
+        "
+",
+    )
+}
+
+fn is_toml_table_header(trimmed: &str) -> bool {
+    trimmed.starts_with('[') && trimmed.find(']').is_some()
 }
 
 fn memory_protocol() -> String {
@@ -583,6 +597,20 @@ mod tests {
         assert!(!out.contains("persistent-agent-memory"));
         assert!(out.contains("[mcp_servers.other]"));
         assert!(out.contains("model = \"x\""));
+    }
+
+    #[test]
+    fn toml_table_removal_keeps_commented_following_table() {
+        let input = "[mcp_servers.persistent-agent-memory]
+command = \"pam\"
+# owner comment
+[mcp_servers.other] # inline comment
+command = \"other\"
+";
+        let out = remove_toml_table(input, "mcp_servers.persistent-agent-memory");
+        assert!(out.contains("# owner comment"));
+        assert!(out.contains("[mcp_servers.other] # inline comment"));
+        assert!(out.contains("command = \"other\""));
     }
 
     #[test]
