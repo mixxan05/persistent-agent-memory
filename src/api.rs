@@ -37,8 +37,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/app.js", get(app_js))
         .route("/favicon.svg", get(favicon))
         .route("/favicon.ico", get(favicon))
-        .route("/fonts/fraunces.woff2", get(font_fraunces))
-        .route("/fonts/ibm-plex-sans.woff2", get(font_ibm_plex_sans))
+        .route("/fonts/inter.woff2", get(font_inter))
         .route("/api/v1/health", get(health))
         .route("/api/v1/memories", post(create_memory).get(list_memories))
         .route(
@@ -99,8 +98,7 @@ fn is_public_path(path: &str) -> bool {
             | "/app.js"
             | "/favicon.svg"
             | "/favicon.ico"
-            | "/fonts/fraunces.woff2"
-            | "/fonts/ibm-plex-sans.woff2"
+            | "/fonts/inter.woff2"
             | "/api/v1/health"
     )
 }
@@ -151,12 +149,8 @@ fn font_response(bytes: &'static [u8]) -> Response {
         .into_response()
 }
 
-async fn font_fraunces() -> Response {
-    font_response(include_bytes!("../static/fonts/fraunces.woff2"))
-}
-
-async fn font_ibm_plex_sans() -> Response {
-    font_response(include_bytes!("../static/fonts/ibm-plex-sans.woff2"))
+async fn font_inter() -> Response {
+    font_response(include_bytes!("../static/fonts/inter.woff2"))
 }
 
 async fn app_js() -> Response {
