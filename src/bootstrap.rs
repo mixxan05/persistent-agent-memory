@@ -622,8 +622,8 @@ fn server_running_database(addr: &str) -> Option<RunningDatabase> {
         };
         let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(500)));
         let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(200)));
-        let request =
-            format!("GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        let request = "GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+            .to_string();
         if stream.write_all(request.as_bytes()).is_err() {
             continue;
         }
