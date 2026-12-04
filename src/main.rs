@@ -161,7 +161,7 @@ async fn main() -> Result<()> {
             return persistent_agent_memory::mcp::run_stdio_api(&api_url);
         }
     }
-    let activation_db = absolutize(cli.db.clone().unwrap_or_else(default_db_path))?;
+    let db_path = absolutize(cli.db.clone().unwrap_or_else(default_db_path))?;
     if matches!(
         &cli.command,
         Commands::Activate { .. } | Commands::Deactivate
@@ -174,7 +174,7 @@ async fn main() -> Result<()> {
                 no_start,
             } => print_json(&bootstrap::activate(
                 &addr,
-                &activation_db,
+                &db_path,
                 !no_autostart,
                 !no_agents,
                 !no_start,
@@ -184,7 +184,6 @@ async fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let db_path = cli.db.unwrap_or_else(default_db_path);
     let store = MemoryStore::open(&db_path)?;
 
     match cli.command {
