@@ -16,11 +16,16 @@ use crate::types::*;
 pub struct ApiState {
     store: MemoryStore,
     auth_token: Option<String>,
+    database_id: String,
 }
 
 impl ApiState {
-    pub fn new(store: MemoryStore, auth_token: Option<String>) -> Self {
-        Self { store, auth_token }
+    pub fn new(store: MemoryStore, auth_token: Option<String>, database_id: String) -> Self {
+        Self {
+            store,
+            auth_token,
+            database_id,
+        }
     }
 
     pub fn store(&self) -> &MemoryStore {
@@ -167,7 +172,7 @@ async fn app_js() -> Response {
 async fn health(State(state): State<SharedState>) -> Result<Json<serde_json::Value>, ApiError> {
     Ok(Json(serde_json::json!({
         "status": "ok",
-        "database": state.store().path(),
+        "database_id": state.database_id,
         "version": env!("CARGO_PKG_VERSION"),
     })))
 }

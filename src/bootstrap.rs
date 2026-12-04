@@ -7,6 +7,11 @@ use std::process::Command;
 const RULE_BEGIN: &str = "<!-- PERSISTENT-AGENT-MEMORY:BEGIN -->";
 const RULE_END: &str = "<!-- PERSISTENT-AGENT-MEMORY:END -->";
 
+enum RunningDatabase {
+    Id(String),
+    LegacyPath(String),
+}
+
 #[derive(serde::Serialize)]
 pub struct ActivationReport {
     pub binary: PathBuf,
@@ -47,14 +52,7 @@ pub fn activate(
         target
     };
 
-    if let Some(running_db) = server_running_database(addr) {
-        if !same_memory_path(Path::new(&running_db), db) {
-            anyhow::bail!(
-                "PAM is already healthy on {addr} but uses database {running_db}, not {}",
-                db.display()
-            );
-        }
-    }
+    validate_running_database(addr, db)?;
 
     let mut notes = Vec::new();
     let autostart_entry = if autostart {
@@ -88,13 +86,7 @@ pub fn activate(
     let mut started = false;
     let mut already_running = false;
     if start {
-        if let Some(running_db) = server_running_database(addr) {
-            if !same_memory_path(Path::new(&running_db), db) {
-                anyhow::bail!(
-                    "PAM is already healthy on {addr} but uses database {running_db}, not {}",
-                    db.display()
-                );
-            }
+        if validate_running_database(addr, db)? {
             already_running = true;
         } else {
             spawn_server(&binary, db, addr).context("starting pam server")?;
@@ -487,7 +479,31 @@ fn remove_marked_block(input: &str) -> String {
     format!("{}{}", &input[..begin], &input[end..])
 }
 
-fn server_running_database(addr: &str) -> Option<String> {
+fn validate_running_database(addr: &str, db: &Path) -> Result<bool> {
+    let Some(running) = server_running_database(addr) else {
+        return Ok(false);
+    };
+    let matches = match &running {
+        RunningDatabase::Id(id) => {
+            crate::read_database_id(db).is_some_and(|local_id| &local_id == id)
+        }
+        RunningDatabase::LegacyPath(path) => same_memory_path(Path::new(path), db),
+    };
+    if !matches {
+        let description = match &running {
+            RunningDatabase::Id(_) => "a different database".to_string(),
+            RunningDatabase::LegacyPath(path) => format!("database {path}"),
+        };
+        anyhow::bail!(
+            "PAM is already healthy on {addr} but uses {}, not {}",
+            description,
+            db.display()
+        );
+    }
+    Ok(true)
+}
+
+fn server_running_database(addr: &str) -> Option<RunningDatabase> {
     use std::io::{Read, Write};
     use std::net::ToSocketAddrs;
 
@@ -500,12 +516,9 @@ fn server_running_database(addr: &str) -> Option<String> {
         };
         let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(500)));
         let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(200)));
-        if stream
-            .write_all(
-                b"GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
-            )
-            .is_err()
-        {
+        let request =
+            format!("GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        if stream.write_all(request.as_bytes()).is_err() {
             continue;
         }
         let mut response = Vec::new();
@@ -521,10 +534,14 @@ fn server_running_database(addr: &str) -> Option<String> {
         if !(text.starts_with("HTTP/1.1 200") || text.starts_with("HTTP/1.0 200")) {
             continue;
         }
-        if let Some((_, body)) = text.split_once("\r\n\r\n") {
+        let separator = "\r\n\r\n";
+        if let Some((_, body)) = text.split_once(separator) {
             if let Ok(json) = serde_json::from_str::<Value>(body) {
+                if let Some(database_id) = json.get("database_id").and_then(Value::as_str) {
+                    return Some(RunningDatabase::Id(database_id.to_string()));
+                }
                 if let Some(database) = json.get("database").and_then(Value::as_str) {
-                    return Some(database.to_string());
+                    return Some(RunningDatabase::LegacyPath(database.to_string()));
                 }
             }
         }

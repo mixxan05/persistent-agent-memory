@@ -213,7 +213,8 @@ async fn main() -> Result<()> {
             if let Some(token) = auth_token.as_deref() {
                 validate_auth_token(token)?;
             }
-            let shared = Arc::new(api::ApiState::new(store, auth_token));
+            let database_id = persistent_agent_memory::ensure_database_id(&db_path)?;
+            let shared = Arc::new(api::ApiState::new(store, auth_token, database_id));
             let optimizer = Arc::clone(&shared);
             tokio::spawn(async move {
                 loop {
