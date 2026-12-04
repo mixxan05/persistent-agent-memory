@@ -357,7 +357,7 @@ fn upsert_toml_server(path: &Path, binary: &Path, db: &Path, addr: &str) -> Resu
             "existing persistent-agent-memory registration contains custom settings; leaving it unchanged"
         );
     }
-    let without = remove_toml_table(&existing, "mcp_servers.persistent-agent-memory");
+    let without = remove_toml_table(&existing)?;
     let block = format!(
         r#"[mcp_servers.persistent-agent-memory]
 command = "{}"
@@ -380,7 +380,7 @@ fn remove_toml_server(path: &Path) -> Result<bool> {
         return Ok(false);
     }
     let existing = fs::read_to_string(path)?;
-    let updated = remove_toml_table(&existing, "mcp_servers.persistent-agent-memory");
+    let updated = remove_toml_table(&existing)?;
     if updated == existing {
         return Ok(false);
     }
@@ -407,38 +407,19 @@ fn codex_pam_has_custom_settings(input: &str) -> Result<bool> {
         .unwrap_or(true))
 }
 
-fn remove_toml_table(input: &str, table: &str) -> String {
-    let header = format!("[{table}]");
-    let mut output = Vec::new();
-    let mut skipping = false;
-    let mut pending_comments = Vec::new();
-    for line in input.lines() {
-        let trimmed = line.trim();
-        if trimmed == header {
-            skipping = true;
-            pending_comments.clear();
-            continue;
-        }
-        if skipping {
-            if is_toml_table_header(trimmed) {
-                skipping = false;
-                output.append(&mut pending_comments);
-                output.push(line);
-            } else if trimmed.is_empty() || trimmed.starts_with('#') {
-                pending_comments.push(line);
-            }
-        } else {
-            output.push(line);
-        }
+fn remove_toml_table(input: &str) -> Result<String> {
+    let mut document = input
+        .parse::<toml_edit::DocumentMut>()
+        .context("parsing existing Codex TOML config for editing")?;
+    let removed = document
+        .get_mut("mcp_servers")
+        .and_then(toml_edit::Item::as_table_mut)
+        .is_some_and(|servers| servers.remove("persistent-agent-memory").is_some());
+    if removed {
+        Ok(document.to_string())
+    } else {
+        Ok(input.to_string())
     }
-    output.join(
-        "
-",
-    )
-}
-
-fn is_toml_table_header(trimmed: &str) -> bool {
-    trimmed.starts_with('[') && trimmed.find(']').is_some()
 }
 
 fn memory_protocol() -> String {
