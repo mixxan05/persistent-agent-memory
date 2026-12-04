@@ -27,6 +27,8 @@
     <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 2 5 5v6c0 5 3.1 8.7 7 11 3.9-2.3 7-6 7-11V5l-7-3Zm-1.2 13.6-3-3 1.4-1.4 1.6 1.6 4-4 1.4 1.4-5.4 5.4Z"/></symbol>
     <symbol id="icon-search" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.3 4.3 1.4-1.4-4.3-4.3A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></symbol>
+    <symbol id="icon-context" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 4v2h10V8H7Zm0 4v2h7v-2H7Zm0 4v2h10v-2H7Z"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24"><path d="M8 3h11a2 2 0 0 1 2 2v11h-2V5H8V3ZM5 7h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm0 2v11h11V9H5Z"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -120,6 +122,17 @@
             <input id="searchInput" data-i18n-placeholder="searchPlaceholder" placeholder="Search memories…" autocomplete="off">
             <button class="primary" type="submit"><svg><use href="#icon-search"/></svg><span data-i18n="search">Search</span></button>
           </form>
+          <div class="context-builder">
+            <div class="context-copy">
+              <div class="section-label" data-i18n="contextLabel">Agent context loop</div>
+              <p data-i18n="contextHint">Build a compact memory pack for the current task and hand it back to any agent.</p>
+            </div>
+            <div class="context-actions">
+              <button class="secondary" id="contextBtn" type="button"><svg><use href="#icon-context"/></svg><span data-i18n="buildContext">Build context</span></button>
+              <button class="secondary" id="copyContextBtn" type="button" hidden><svg><use href="#icon-copy"/></svg><span data-i18n="copyContext">Copy</span></button>
+            </div>
+            <pre class="context-output" id="contextOutput" hidden></pre>
+          </div>
           <div class="memory-list" id="memoryList"><div class="empty" data-i18n="emptyInitial">No search yet.</div></div>
         </section>
       </div>

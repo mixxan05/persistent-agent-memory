@@ -375,7 +375,7 @@ impl MemoryStore {
             let memory = decode_memory(value.value())?;
             memories += 1;
             archived += usize::from(memory.archived);
-            logical_bytes += memory.title.len() + memory.content.len();
+            logical_bytes += serde_json::to_vec(&memory)?.len();
             agents.insert(memory.agent.clone());
             agents.extend(memory.agents.iter().cloned());
             if let Some(project) = memory.project.clone() {
@@ -409,11 +409,24 @@ impl MemoryStore {
             let memories = txn.open_table(MEMORIES)?;
             let mut records = Vec::new();
             for row in memories.iter()? {
-                let (_, value) = row?;
-                records.push(decode_memory(value.value())?);
+                let (id, value) = row?;
+                let encoded = value.value().to_vec();
+                let memory = decode_memory(&encoded)?;
+                records.push((id.value().to_string(), encoded, memory));
             }
             records
         };
+        let mut compacted = false;
+        {
+            let mut memories = txn.open_table(MEMORIES)?;
+            for (id, current, memory) in &records {
+                let optimized = encode_memory(memory)?;
+                if &optimized != current {
+                    memories.insert(id.as_str(), optimized.as_slice())?;
+                    compacted = true;
+                }
+            }
+        }
         {
             let mut tokens = txn.open_table(TOKENS)?;
             let mut keys = Vec::new();
@@ -424,7 +437,7 @@ impl MemoryStore {
             for key in keys {
                 tokens.remove(key.as_str())?;
             }
-            for memory in &records {
+            for (_, _, memory) in &records {
                 for token in memory_tokens(memory) {
                     add_posting(&mut tokens, &token, &memory.id)?;
                 }
@@ -435,7 +448,7 @@ impl MemoryStore {
         Ok(OptimizeReport {
             rebuilt_terms,
             checked_memories: records.len(),
-            compacted: false,
+            compacted,
             duration_ms: started.elapsed().as_millis(),
         })
     }
@@ -750,11 +763,42 @@ fn count_rows(db: &redb::ReadTransaction, table: TableDefinition<&str, &[u8]>) -
     Ok(db.open_table(table)?.len()? as usize)
 }
 
+const MEMORY_ENCODING_MAGIC: &[u8; 4] = b"PAM1";
+const MEMORY_ENCODING_LZ4: u8 = 1;
+
 fn encode_memory(memory: &MemoryRecord) -> Result<Vec<u8>> {
-    Ok(compress_prepend_size(&serde_json::to_vec(memory)?))
+    let serialized = serde_json::to_vec(memory)?;
+    let compressed = compress_prepend_size(&serialized);
+    if compressed.len() + MEMORY_ENCODING_MAGIC.len() + 1 < serialized.len() {
+        let mut encoded = Vec::with_capacity(compressed.len() + MEMORY_ENCODING_MAGIC.len() + 1);
+        encoded.extend_from_slice(MEMORY_ENCODING_MAGIC);
+        encoded.push(MEMORY_ENCODING_LZ4);
+        encoded.extend_from_slice(&compressed);
+        Ok(encoded)
+    } else {
+        Ok(serialized)
+    }
 }
 
 fn decode_memory(bytes: &[u8]) -> Result<MemoryRecord> {
+    if bytes.starts_with(MEMORY_ENCODING_MAGIC) {
+        let encoding = bytes
+            .get(MEMORY_ENCODING_MAGIC.len())
+            .copied()
+            .context("missing memory encoding byte")?;
+        anyhow::ensure!(
+            encoding == MEMORY_ENCODING_LZ4,
+            "unsupported memory encoding {encoding}"
+        );
+        let decompressed = decompress_size_prepended(&bytes[MEMORY_ENCODING_MAGIC.len() + 1..])
+            .context("decompressing memory")?;
+        return Ok(serde_json::from_slice(&decompressed)?);
+    }
+    if bytes.first() == Some(&b'{') {
+        if let Ok(memory) = serde_json::from_slice(bytes) {
+            return Ok(memory);
+        }
+    }
     let decompressed = decompress_size_prepended(bytes).context("decompressing memory")?;
     Ok(serde_json::from_slice(&decompressed)?)
 }
@@ -886,5 +930,102 @@ mod tests {
             memory_hash("A  test", "Hello   world"),
             memory_hash("a test", "hello world")
         );
+    }
+
+    fn test_record(content: &str) -> MemoryRecord {
+        let now = Utc::now();
+        MemoryRecord {
+            id: "memory-id".to_string(),
+            hash: "hash".to_string(),
+            agent: "agent".to_string(),
+            project: Some("project".to_string()),
+            agents: vec!["agent".to_string()],
+            projects: vec!["project".to_string()],
+            associations: Vec::new(),
+            session_id: None,
+            kind: "note".to_string(),
+            title: "title".to_string(),
+            content: content.to_string(),
+            tags: Vec::new(),
+            importance: 0.5,
+            confidence: 0.8,
+            access_count: 0,
+            helpful_count: 0,
+            unhelpful_count: 0,
+            archived: false,
+            created_at: now,
+            updated_at: now,
+            last_accessed_at: None,
+            source: Some("test".to_string()),
+        }
+    }
+
+    #[test]
+    fn adaptive_memory_encoding_never_expands_small_records() {
+        let memory = test_record("tiny");
+        let serialized = serde_json::to_vec(&memory).unwrap();
+        let encoded = encode_memory(&memory).unwrap();
+        assert!(encoded.len() <= serialized.len());
+        let decoded = decode_memory(&encoded).unwrap();
+        assert_eq!(decoded.id, memory.id);
+        assert_eq!(decoded.content, memory.content);
+    }
+
+    #[test]
+    fn adaptive_memory_encoding_compresses_repetitive_content() {
+        let memory = test_record(&"persistent agent memory repetition ".repeat(160));
+        let serialized = serde_json::to_vec(&memory).unwrap();
+        let encoded = encode_memory(&memory).unwrap();
+        assert!(encoded.starts_with(MEMORY_ENCODING_MAGIC));
+        assert!(encoded.len() < serialized.len() / 2);
+        assert_eq!(decode_memory(&encoded).unwrap().content, memory.content);
+    }
+
+    #[test]
+    fn memory_decoder_accepts_legacy_lz4_rows() {
+        let memory = test_record("legacy compressed row");
+        let legacy = compress_prepend_size(&serde_json::to_vec(&memory).unwrap());
+        let decoded = decode_memory(&legacy).unwrap();
+        assert_eq!(decoded.id, memory.id);
+        assert_eq!(decoded.content, memory.content);
+    }
+
+    #[test]
+    fn optimize_rewrites_legacy_rows_adaptively_only_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(dir.path().join("memory.redb")).unwrap();
+        let memory = test_record("legacy row to optimize");
+        store.insert_existing(memory.clone()).unwrap();
+        let serialized = serde_json::to_vec(&memory).unwrap();
+        let legacy = compress_prepend_size(&serialized);
+        {
+            let txn = store.db.begin_write().unwrap();
+            {
+                let mut memories = txn.open_table(MEMORIES).unwrap();
+                memories
+                    .insert(memory.id.as_str(), legacy.as_slice())
+                    .unwrap();
+            }
+            txn.commit().unwrap();
+        }
+
+        let report = store.optimize().unwrap();
+        assert!(report.compacted);
+        let read = store.db.begin_read().unwrap();
+        let table = read.open_table(MEMORIES).unwrap();
+        let optimized = table
+            .get(memory.id.as_str())
+            .unwrap()
+            .unwrap()
+            .value()
+            .to_vec();
+        assert_ne!(optimized, legacy);
+        assert!(optimized.len() <= serialized.len());
+        assert_eq!(decode_memory(&optimized).unwrap().content, memory.content);
+        drop(table);
+        drop(read);
+
+        let second = store.optimize().unwrap();
+        assert!(!second.compacted);
     }
 }

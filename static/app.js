@@ -1,4 +1,6 @@
 const memoryList = document.querySelector('#memoryList');
+const contextOutput = document.querySelector('#contextOutput');
+const copyContextBtn = document.querySelector('#copyContextBtn');
 const toast = document.querySelector('#toast');
 
 
@@ -19,7 +21,7 @@ function storageSet(key, value) {
 const translations = {
   en: {
     brandSubtitle: 'Persistent Agent Memory', navCapture: 'Capture', navMemories: 'Memories', statusLabel: 'Status', statsLabel: 'Memory bank',
-    statMemories: 'Memories', statTerms: 'Index terms', statCompression: 'Compression', statEvents: 'Audit events', languageLabel: 'Language', themeLabel: 'Theme', light: 'Light', dark: 'Dark',
+    statMemories: 'Memories', statTerms: 'Index terms', statCompression: 'Space saved', statEvents: 'Audit events', languageLabel: 'Language', themeLabel: 'Theme', light: 'Light', dark: 'Dark',
     overline: 'Local-first memory infrastructure', pageTitle: 'Memory', pageSubtitle: 'Capture, retrieve and refine knowledge across every coding agent.',
     optimize: 'Optimize', export: 'Export', captureTitle: 'Capture memory', captureSubtitle: 'Deduplicated, compressed and indexed immediately.',
     title: 'Title', content: 'Content', agent: 'Agent', project: 'Project', kind: 'Kind', tags: 'Tags', save: 'Save memory',
@@ -27,11 +29,14 @@ const translations = {
     titlePlaceholder: 'What should the agent know?', contentPlaceholder: 'Facts, decisions, preferences, debugging knowledge …', optional: 'optional', searchPlaceholder: 'Search memories…',
     emptyInitial: 'No search yet.', connecting: 'Connecting…', online: 'Online', offline: 'Offline', searching: 'Searching…', noResults: 'No matching memories found.', noMemories: 'No memories saved yet.',
     useful: 'Useful', notUseful: 'Not useful', archive: 'Archive', memorySaved: 'Memory saved.', duplicateLinked: 'Duplicate memory detected and linked.',
-    memoryArchived: 'Memory archived; history remains available.', feedbackSaved: 'Feedback saved; ranking was updated.', invalidApiToken: 'invalid API token'
+    memoryArchived: 'Memory archived; history remains available.', feedbackSaved: 'Feedback saved; ranking was updated.', invalidApiToken: 'invalid API token',
+    contextLabel: 'Agent context loop', contextHint: 'Build a compact memory pack for the current task and hand it back to any agent.', buildContext: 'Build context', copyContext: 'Copy',
+    buildingContext: 'Building context…', noContext: 'No matching memories are available for this context yet.', contextCopied: 'Context copied.', contextCopyFailed: 'Context could not be copied.',
+    contextPackTitle: 'Memory context', allMemories: 'current memories', contextGenerated: 'generated'
   },
   de: {
     brandSubtitle: 'Persistentes Agenten-Gedächtnis', navCapture: 'Speichern', navMemories: 'Erinnerungen', statusLabel: 'Status', statsLabel: 'Gedächtnis',
-    statMemories: 'Erinnerungen', statTerms: 'Indexterme', statCompression: 'Kompression', statEvents: 'Audit-Events', languageLabel: 'Sprache', themeLabel: 'Modus', light: 'Hell', dark: 'Dunkel',
+    statMemories: 'Erinnerungen', statTerms: 'Indexterme', statCompression: 'Ersparnis', statEvents: 'Audit-Events', languageLabel: 'Sprache', themeLabel: 'Modus', light: 'Hell', dark: 'Dunkel',
     overline: 'Lokale Memory-Infrastruktur', pageTitle: 'Memory', pageSubtitle: 'Wissen über alle Coding-Agenten hinweg speichern, abrufen und verbessern.',
     optimize: 'Optimieren', export: 'Export', captureTitle: 'Erinnerung speichern', captureSubtitle: 'Sofort dedupliziert, komprimiert und indexiert.',
     title: 'Titel', content: 'Inhalt', agent: 'Agent', project: 'Projekt', kind: 'Art', tags: 'Tags', save: 'Speichern',
@@ -39,7 +44,10 @@ const translations = {
     titlePlaceholder: 'Was soll der Agent wissen?', contentPlaceholder: 'Fakten, Entscheidungen, Präferenzen, Debugging-Wissen …', optional: 'optional', searchPlaceholder: 'Erinnerungen durchsuchen …',
     emptyInitial: 'Noch keine Suche ausgeführt.', connecting: 'Verbinde…', online: 'Online', offline: 'Offline', searching: 'Suche läuft…', noResults: 'Keine passenden Erinnerungen gefunden.', noMemories: 'Noch keine Erinnerungen gespeichert.',
     useful: 'Nützlich', notUseful: 'Nicht nützlich', archive: 'Archivieren', memorySaved: 'Erinnerung gespeichert.', duplicateLinked: 'Doppelte Erinnerung erkannt und verknüpft.',
-    memoryArchived: 'Erinnerung archiviert; Verlauf bleibt erhalten.', feedbackSaved: 'Feedback gespeichert; Ranking wurde angepasst.', invalidApiToken: 'invalid API token'
+    memoryArchived: 'Erinnerung archiviert; Verlauf bleibt erhalten.', feedbackSaved: 'Feedback gespeichert; Ranking wurde angepasst.', invalidApiToken: 'invalid API token',
+    contextLabel: 'Agenten-Kontextloop', contextHint: 'Baue ein kompaktes Memory-Pack für die aktuelle Aufgabe und gib es an jeden Agenten weiter.', buildContext: 'Kontext bauen', copyContext: 'Kopieren',
+    buildingContext: 'Kontext wird gebaut…', noContext: 'Für diesen Kontext sind noch keine passenden Erinnerungen verfügbar.', contextCopied: 'Kontext kopiert.', contextCopyFailed: 'Kontext konnte nicht kopiert werden.',
+    contextPackTitle: 'Memory-Kontext', allMemories: 'aktuelle Erinnerungen', contextGenerated: 'erstellt'
   }
 };
 
@@ -53,6 +61,8 @@ let lastQuery = null;
 let memoryItems = null;
 let memoryViewMode = 'recent';
 let latestStats = null;
+let latestContextPack = null;
+let latestContextText = '';
 
 function t(key) {
   return translations[language][key] || translations.en[key] || key;
@@ -68,8 +78,8 @@ function compressionTitle(stats) {
   const compressed = compactBytes(stats.compressed_bytes);
   const logical = compactBytes(stats.logical_bytes);
   return language === 'de'
-    ? `${compressed} komprimiert von ${logical} logisch`
-    : `${compressed} compressed from ${logical} logical`;
+    ? `${compressed} gespeichert statt ${logical} unkomprimiert`
+    : `${compressed} stored instead of ${logical} uncompressed`;
 }
 
 function showToast(message, error = false) {
@@ -149,7 +159,8 @@ async function loadStats() {
     document.querySelector('#statMemories').textContent = stats.memories;
     document.querySelector('#statTerms').textContent = stats.indexed_terms;
     document.querySelector('#statEvents').textContent = stats.events;
-    document.querySelector('#statCompression').textContent = `${Math.round(stats.compression_ratio * 100)}%`;
+    const savings = Math.max(0, Math.min(1, 1 - stats.compression_ratio));
+    document.querySelector('#statCompression').textContent = `${Math.round(savings * 100)}%`;
     document.querySelector('#statCompression').title = compressionTitle(stats);
   } catch (error) {
     showToast(error.message, true);
@@ -236,6 +247,78 @@ function refreshMemoryView() {
   }
 }
 
+function formatContextPack(pack) {
+  const locale = language === 'de' ? 'de-DE' : 'en-US';
+  const lines = [
+    `# ${t('contextPackTitle')}: ${pack.query || t('allMemories')}`,
+    `${t('contextGenerated')}: ${new Date(pack.generated_at).toLocaleString(locale)}`,
+    '',
+  ];
+  pack.items.forEach((item, index) => {
+    const project = item.project ? ` · ${item.project}` : '';
+    lines.push(
+      `## ${index + 1}. ${item.title}`,
+      `${item.kind} · ${item.agent}${project} · ${Math.round(item.score * 100)}%`,
+      '',
+      item.content,
+      '',
+    );
+  });
+  return lines.join('\n').trimEnd();
+}
+
+function renderContextPack() {
+  if (!latestContextPack) return;
+  if (!latestContextPack.items.length) {
+    latestContextText = '';
+    contextOutput.textContent = t('noContext');
+    copyContextBtn.hidden = true;
+    return;
+  }
+  latestContextText = formatContextPack(latestContextPack);
+  contextOutput.textContent = latestContextText;
+  copyContextBtn.hidden = false;
+}
+
+async function buildContext() {
+  const query = document.querySelector('#searchInput').value.trim() || lastQuery || '';
+  contextOutput.hidden = false;
+  contextOutput.textContent = t('buildingContext');
+  copyContextBtn.hidden = true;
+  try {
+    latestContextPack = await api('/api/v1/context', {
+      method: 'POST',
+      body: JSON.stringify({ query, max_items: 8, max_chars: 5000 }),
+    });
+    renderContextPack();
+  } catch (error) {
+    latestContextPack = null;
+    latestContextText = '';
+    contextOutput.textContent = error.message;
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.opacity = '0';
+    document.body.appendChild(helper);
+    helper.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch (_) {}
+    helper.remove();
+    return copied;
+  }
+}
+
 function applyTheme() {
   document.documentElement.dataset.theme = theme;
   document.querySelectorAll('.theme-switch button').forEach(button => {
@@ -259,6 +342,7 @@ function applyLanguage() {
   }
   checkHealth();
   refreshMemoryView();
+  renderContextPack();
 }
 
 document.querySelectorAll('.language-switch button').forEach(button => {
@@ -308,6 +392,14 @@ document.querySelector('#captureForm').addEventListener('submit', async event =>
 document.querySelector('#searchForm').addEventListener('submit', event => {
   event.preventDefault();
   search(document.querySelector('#searchInput').value);
+});
+
+document.querySelector('#contextBtn').addEventListener('click', buildContext);
+
+copyContextBtn.addEventListener('click', async () => {
+  if (!latestContextText) return;
+  const copied = await copyText(latestContextText);
+  showToast(copied ? t('contextCopied') : t('contextCopyFailed'), !copied);
 });
 
 document.querySelector('#optimizeBtn').addEventListener('click', async () => {

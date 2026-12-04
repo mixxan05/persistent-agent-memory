@@ -5,7 +5,7 @@ PAM is a local, agent-agnostic long-term memory for AI coding agents. It stores 
 ## Core principles
 
 - **Nothing is deleted:** Memories are archived instead of removed; an append-only audit log records creation, duplicates, imports, feedback, and archival.
-- **Storage efficient:** Content is compressed with LZ4 and stored in an embedded `redb` database.
+- **Storage efficient:** Records use adaptive LZ4 compression only when it actually saves bytes and are stored in an embedded `redb` database.
 - **Deduplicated:** BLAKE3 hashes detect identical memories across different agents.
 - **Efficient retrieval:** An inverted token index avoids full scans for normal search requests.
 - **Self-improving:** Ranking uses lexical relevance, importance, recency, confidence, access frequency, and feedback. Repeated negative feedback automatically archives unreliable memories.
@@ -14,7 +14,7 @@ PAM is a local, agent-agnostic long-term memory for AI coding agents. It stores 
 ## Components
 
 1. **Rust library and CLI (`pam`)** for storage, search, context generation, export, and import.
-2. **HTTP API and web UI** at `http://127.0.0.1:4789` with embedded assets and SVG icons.
+2. **HTTP API and responsive liquid-glass web UI** at `http://127.0.0.1:4789` with embedded assets, SVG icons, light/dark modes, and copyable agent context packs.
 3. **MCP stdio server (`pam mcp`)** for agents that support the Model Context Protocol.
 4. **Append-only event log** for auditability and later recovery.
 
@@ -172,7 +172,7 @@ PAM also stores every event in an append-only table. This makes it possible to t
 
 ## Efficiency model
 
-- **LZ4:** fast compression with low CPU overhead
+- **Adaptive LZ4:** fast compression with low CPU overhead, skipped automatically when compression would expand small records
 - **redb:** embedded transactional key-value database without a separate server
 - **Inverted index:** token-to-memory-ID mapping; search loads only candidates
 - **Truncate-512:** at most 512 unique index terms per memory prevent index explosion for very long transcripts
