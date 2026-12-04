@@ -258,7 +258,7 @@ button svg, .secondary svg { width: 14px; height: 14px; }
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
-.capture-panel, .memories-panel { padding: 19px; }
+.capture-panel, .memories-panel { min-width: 0; padding: 19px; }
 .panel-heading {
   display: flex;
   align-items: flex-start;
@@ -284,6 +284,7 @@ form { display: grid; gap: 13px; }
 label { display: grid; gap: 6px; color: var(--secondary); font-size: 12px; font-weight: 600; }
 input, textarea, select {
   width: 100%;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 11px;
   padding: 10px 11px;
@@ -394,6 +395,10 @@ select {
 @media (prefers-contrast: more) {
   :root { --line: rgba(0, 0, 0, 0.28); --line-strong: rgba(0, 0, 0, 0.48); }
   :root[data-theme="dark"] { --line: rgba(255, 255, 255, 0.3); --line-strong: rgba(255, 255, 255, 0.52); }
+}
+
+@media(max-width:1100px) {
+  .workspace { grid-template-columns: 1fr; }
 }
 
 @media(max-width:940px) {
