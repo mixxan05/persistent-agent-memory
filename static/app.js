@@ -46,6 +46,8 @@ const translations = {
 let language = storageGet('pam_language') || 'en';
 if (!translations[language]) language = 'en';
 let lastQuery = null;
+let memoryItems = null;
+let memoryViewMode = 'recent';
 
 function t(key) {
   return translations[language][key] || translations.en[key] || key;
@@ -188,19 +190,25 @@ function memoryCard(result) {
     </article>`;
 }
 
+function renderMemoryItems() {
+  if (!memoryItems) return false;
+  const emptyKey = memoryViewMode === 'search' ? 'noResults' : 'noMemories';
+  memoryList.innerHTML = memoryItems.length
+    ? memoryItems.map(memoryCard).join('')
+    : `<div class="empty">${t(emptyKey)}</div>`;
+  return true;
+}
+
 async function search(query) {
   lastQuery = query;
+  memoryViewMode = 'search';
   memoryList.innerHTML = `<div class="empty">${t('searching')}</div>`;
   try {
-    const results = await api('/api/v1/search', {
+    memoryItems = await api('/api/v1/search', {
       method: 'POST',
       body: JSON.stringify({ query, limit: 30 }),
     });
-    if (!results.length) {
-      memoryList.innerHTML = `<div class="empty">${t('noResults')}</div>`;
-      return;
-    }
-    memoryList.innerHTML = results.map(memoryCard).join('');
+    renderMemoryItems();
   } catch (error) {
     memoryList.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
   }
@@ -208,19 +216,16 @@ async function search(query) {
 
 async function loadRecent() {
   try {
-    const memories = await api('/api/v1/memories?limit=12');
-    memoryList.innerHTML = memories.length
-      ? memories.map(memory => memoryCard(memory)).join('')
-      : `<div class="empty">${t('noMemories')}</div>`;
+    memoryViewMode = 'recent';
+    memoryItems = await api('/api/v1/memories?limit=12');
+    renderMemoryItems();
   } catch (error) {
     memoryList.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
   }
 }
 
 function refreshMemoryView() {
-  if (lastQuery !== null) {
-    search(lastQuery);
-  } else {
+  if (!renderMemoryItems()) {
     loadRecent();
   }
 }
@@ -300,6 +305,7 @@ memoryList.addEventListener('click', async event => {
     if (button.dataset.action === 'archive') {
       await api(`/api/v1/memories/${id}`, { method: 'DELETE' });
       card.remove();
+      if (memoryItems) memoryItems = memoryItems.filter(item => (item.memory || item).id !== id);
       showToast(t('memoryArchived'));
     } else {
       await api(`/api/v1/memories/${id}/feedback`, {
