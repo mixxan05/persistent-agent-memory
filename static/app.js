@@ -1,6 +1,21 @@
 const memoryList = document.querySelector('#memoryList');
 const toast = document.querySelector('#toast');
 
+
+function storageGet(key) {
+  try {
+    return window.storageGet(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+function storageSet(key, value) {
+  try {
+    window.storageSet(key, value);
+  } catch (_) {}
+}
+
 const translations = {
   en: {
     brandSubtitle: 'Persistent Agent Memory', navCapture: 'Capture', navMemories: 'Memories', statusLabel: 'Status', statsLabel: 'Memory bank',
@@ -28,7 +43,7 @@ const translations = {
   }
 };
 
-let language = localStorage.getItem('pam_language') || 'en';
+let language = storageGet('pam_language') || 'en';
 if (!translations[language]) language = 'en';
 let lastQuery = null;
 
@@ -68,7 +83,7 @@ async function authorizedFetch(path, options = {}) {
     },
   });
 
-  const savedToken = localStorage.getItem('pam_api_token');
+  const savedToken = storageGet('pam_api_token');
   let response = await requestWithToken(savedToken);
   if (response.status !== 401) return response;
 
@@ -78,7 +93,7 @@ async function authorizedFetch(path, options = {}) {
     try {
       const candidateResponse = await requestWithToken(token.trim());
       if (candidateResponse.status !== 401) {
-        localStorage.setItem('pam_api_token', token.trim());
+        storageSet('pam_api_token', token.trim());
         return candidateResponse;
       }
       response = candidateResponse;
@@ -229,7 +244,7 @@ document.querySelectorAll('.language-switch button').forEach(button => {
   button.addEventListener('click', () => {
     if (button.dataset.lang === language) return;
     language = button.dataset.lang;
-    localStorage.setItem('pam_language', language);
+    storageSet('pam_language', language);
     applyLanguage();
   });
 });
