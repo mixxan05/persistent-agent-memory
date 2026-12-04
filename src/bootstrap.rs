@@ -352,9 +352,7 @@ fn upsert_toml_server(path: &Path, binary: &Path, db: &Path, addr: &str) -> Resu
     } else {
         String::new()
     };
-    if toml_table_exists(&existing, "mcp_servers.persistent-agent-memory")
-        && !toml_table_is_simple(&existing, "mcp_servers.persistent-agent-memory")
-    {
+    if codex_pam_has_custom_settings(&existing)? {
         anyhow::bail!(
             "existing persistent-agent-memory registration contains custom settings; leaving it unchanged"
         );
@@ -390,33 +388,23 @@ fn remove_toml_server(path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-fn toml_table_exists(input: &str, table: &str) -> bool {
-    let header = format!("[{table}]");
-    input.lines().any(|line| line.trim() == header)
-}
-
-fn toml_table_is_simple(input: &str, table: &str) -> bool {
-    let header = format!("[{table}]");
-    let mut inside = false;
-    for line in input.lines() {
-        let trimmed = line.trim();
-        if trimmed == header {
-            inside = true;
-            continue;
-        }
-        if inside && is_toml_table_header(trimmed) {
-            break;
-        }
-        if inside
-            && !trimmed.is_empty()
-            && !trimmed.starts_with('#')
-            && !trimmed.starts_with("command =")
-            && !trimmed.starts_with("args =")
-        {
-            return false;
-        }
+fn codex_pam_has_custom_settings(input: &str) -> Result<bool> {
+    if input.trim().is_empty() {
+        return Ok(false);
     }
-    true
+    let parsed: toml::Value =
+        toml::from_str(input).context("parsing existing Codex TOML config")?;
+    let Some(server) = parsed
+        .get("mcp_servers")
+        .and_then(toml::Value::as_table)
+        .and_then(|servers| servers.get("persistent-agent-memory"))
+    else {
+        return Ok(false);
+    };
+    Ok(server
+        .as_table()
+        .map(|entry| entry.keys().any(|key| key != "command" && key != "args"))
+        .unwrap_or(true))
 }
 
 fn remove_toml_table(input: &str, table: &str) -> String {
