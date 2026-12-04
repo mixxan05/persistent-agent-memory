@@ -712,6 +712,12 @@ fn write_parented(path: &Path, content: String) -> Result<()> {
         path.to_path_buf()
     };
     let path = resolved.as_path();
+    if path.is_dir() {
+        anyhow::bail!(
+            "refusing to replace directory {} with a file",
+            path.display()
+        );
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
