@@ -76,17 +76,23 @@ pub fn activate(
     let mut started = false;
     let mut already_running = false;
     if start {
-        if server_running(addr) {
+        if let Some(running_db) = server_running_database(addr) {
+            if !same_memory_path(Path::new(&running_db), db) {
+                anyhow::bail!(
+                    "PAM is already healthy on {addr} but uses database {running_db}, not {}",
+                    db.display()
+                );
+            }
             already_running = true;
         } else {
             spawn_server(&binary, db, addr).context("starting pam server")?;
             for _ in 0..20 {
                 std::thread::sleep(std::time::Duration::from_millis(100));
-                if server_running(addr) {
+                if server_running_database(addr).is_some() {
                     break;
                 }
             }
-            if !server_running(addr) {
+            if server_running_database(addr).is_none() {
                 anyhow::bail!("pam server was spawned but did not become healthy on {addr}");
             }
             started = true;
@@ -401,13 +407,11 @@ fn remove_marked_block(input: &str) -> String {
     format!("{}{}", &input[..begin], &input[end..])
 }
 
-fn server_running(addr: &str) -> bool {
+fn server_running_database(addr: &str) -> Option<String> {
     use std::io::{Read, Write};
     use std::net::ToSocketAddrs;
 
-    let Ok(addrs) = addr.to_socket_addrs() else {
-        return false;
-    };
+    let addrs = addr.to_socket_addrs().ok()?;
     for address in addrs {
         let Ok(mut stream) =
             std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_millis(200))
@@ -424,15 +428,42 @@ fn server_running(addr: &str) -> bool {
         {
             continue;
         }
-        let mut response = [0_u8; 128];
-        if let Ok(count) = stream.read(&mut response) {
-            let text = String::from_utf8_lossy(&response[..count]);
-            if text.starts_with("HTTP/1.1 200") || text.starts_with("HTTP/1.0 200") {
-                return true;
+        let mut response = Vec::new();
+        let mut chunk = [0_u8; 1024];
+        while response.len() < 8192 {
+            match stream.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(count) => response.extend_from_slice(&chunk[..count]),
+                Err(_) => break,
+            }
+        }
+        let text = String::from_utf8_lossy(&response);
+        if !(text.starts_with("HTTP/1.1 200") || text.starts_with("HTTP/1.0 200")) {
+            continue;
+        }
+        if let Some((_, body)) = text.split_once("\r\n\r\n") {
+            if let Ok(json) = serde_json::from_str::<Value>(body) {
+                if let Some(database) = json.get("database").and_then(Value::as_str) {
+                    return Some(database.to_string());
+                }
             }
         }
     }
-    false
+    None
+}
+
+fn same_memory_path(left: &Path, right: &Path) -> bool {
+    if same_path(left, right) {
+        return true;
+    }
+    let normalize = |path: &Path| {
+        let value = path.to_string_lossy().replace("/", "\\");
+        #[cfg(windows)]
+        return value.to_lowercase();
+        #[cfg(not(windows))]
+        return value;
+    };
+    normalize(left) == normalize(right)
 }
 
 fn spawn_server(binary: &Path, db: &Path, addr: &str) -> Result<()> {
