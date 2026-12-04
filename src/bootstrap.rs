@@ -597,7 +597,34 @@ fn write_parented(path: &Path, content: String) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, content).with_context(|| format!("writing {}", path.display()))
+    let temp = sibling_path(path, "tmp");
+    let backup = sibling_path(path, "backup");
+    fs::write(&temp, content).with_context(|| format!("writing temporary {}", temp.display()))?;
+    let had_existing = path.exists();
+    if had_existing {
+        fs::rename(path, &backup)
+            .with_context(|| format!("backing up {} before replacement", path.display()))?;
+    }
+    if let Err(error) = fs::rename(&temp, path) {
+        if had_existing {
+            let _ = fs::rename(&backup, path);
+        }
+        let _ = fs::remove_file(&temp);
+        return Err(error).with_context(|| format!("replacing {}", path.display()));
+    }
+    if had_existing {
+        let _ = fs::remove_file(&backup);
+    }
+    Ok(())
+}
+
+fn sibling_path(path: &Path, label: &str) -> PathBuf {
+    let mut name = path
+        .file_name()
+        .unwrap_or_else(|| std::ffi::OsStr::new("pam-config"))
+        .to_os_string();
+    name.push(format!(".{label}.{}", uuid::Uuid::new_v4()));
+    path.with_file_name(name)
 }
 
 fn same_path(left: &Path, right: &Path) -> bool {
