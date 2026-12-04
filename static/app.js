@@ -48,6 +48,7 @@ if (!translations[language]) language = 'en';
 let lastQuery = null;
 let memoryItems = null;
 let memoryViewMode = 'recent';
+let latestStats = null;
 
 function t(key) {
   return translations[language][key] || translations.en[key] || key;
@@ -241,6 +242,9 @@ function applyLanguage() {
   document.querySelectorAll('.language-switch button').forEach(button => {
     button.classList.toggle('active', button.dataset.lang === language);
   });
+  if (latestStats) {
+    document.querySelector('#statCompression').title = compressionTitle(latestStats);
+  }
   checkHealth();
   refreshMemoryView();
 }
