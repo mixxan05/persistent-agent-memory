@@ -349,6 +349,9 @@ fn upsert_toml_server(path: &Path, binary: &Path, db: &Path, addr: &str) -> Resu
             "existing persistent-agent-memory registration contains custom settings; leaving it unchanged"
         );
     }
+    if let Some(updated) = update_toml_server_in_place(&existing, binary, db, addr)? {
+        return write_parented(path, updated);
+    }
     let without = remove_toml_table(&existing)?;
     let block = format!(
         r#"[mcp_servers.persistent-agent-memory]
@@ -365,6 +368,34 @@ args = ["--db", "{}", "mcp", "--api-url", "{}"]
     }
     text.push_str(&block);
     write_parented(path, text)
+}
+
+fn update_toml_server_in_place(
+    input: &str,
+    binary: &Path,
+    db: &Path,
+    addr: &str,
+) -> Result<Option<String>> {
+    let mut document = input
+        .parse::<toml_edit::DocumentMut>()
+        .context("parsing existing Codex TOML config for updating")?;
+    let Some(server) = document
+        .get_mut("mcp_servers")
+        .and_then(toml_edit::Item::as_table_mut)
+        .and_then(|servers| servers.get_mut("persistent-agent-memory"))
+        .and_then(toml_edit::Item::as_table_mut)
+    else {
+        return Ok(None);
+    };
+    server["command"] = toml_edit::value(binary.to_string_lossy().to_string());
+    let mut args = toml_edit::Array::new();
+    args.push("--db");
+    args.push(db.to_string_lossy().to_string());
+    args.push("mcp");
+    args.push("--api-url");
+    args.push(format!("http://{addr}"));
+    server["args"] = toml_edit::value(args);
+    Ok(Some(document.to_string()))
 }
 
 fn remove_toml_server(path: &Path) -> Result<bool> {
@@ -403,17 +434,92 @@ fn remove_toml_table(input: &str) -> Result<String> {
     let mut document = input
         .parse::<toml_edit::DocumentMut>()
         .context("parsing existing Codex TOML config for editing")?;
-    let removed = document
-        .get_mut("mcp_servers")
-        .and_then(toml_edit::Item::as_table_mut)
-        .is_some_and(|servers| servers.remove("persistent-agent-memory").is_some());
-    if removed {
-        Ok(document.to_string())
-    } else {
-        Ok(input.to_string())
+    let parent_index = document.iter().position(|(key, _)| key == "mcp_servers");
+    let mut orphaned_prefix = None;
+    {
+        let Some(servers) = document
+            .get_mut("mcp_servers")
+            .and_then(toml_edit::Item::as_table_mut)
+        else {
+            return Ok(input.to_string());
+        };
+        let Some(index) = servers
+            .iter()
+            .position(|(key, _)| key == "persistent-agent-memory")
+        else {
+            return Ok(input.to_string());
+        };
+        let removed = servers.remove_entry("persistent-agent-memory");
+        if let Some((_, item)) = removed {
+            if let Some(prefix) = item_prefix(&item, input).filter(|prefix| prefix.contains('#')) {
+                if let Some((_, next)) = servers.iter_mut().nth(index) {
+                    prepend_item_prefix(next, &prefix, input);
+                } else {
+                    orphaned_prefix = Some(prefix);
+                }
+            }
+        }
+    }
+    if orphaned_prefix.is_some() {
+        let current_parent_index = document
+            .iter()
+            .position(|(key, _)| key == "mcp_servers")
+            .or(parent_index);
+        if let Some(parent_index) = current_parent_index {
+            if let Some((_, next)) = document.as_table_mut().iter_mut().nth(parent_index + 1) {
+                prepend_item_prefix(next, orphaned_prefix.as_deref().unwrap_or_default(), input);
+                orphaned_prefix = None;
+            }
+        }
+    }
+    let mut output = document.to_string();
+    if let Some(prefix) = orphaned_prefix {
+        if !output.ends_with('\n') && !output.is_empty() {
+            output.push('\n');
+        }
+        output.push_str(prefix.trim_start_matches('\n'));
+    }
+    Ok(output)
+}
+
+fn item_prefix(item: &toml_edit::Item, input: &str) -> Option<String> {
+    match item {
+        toml_edit::Item::Table(table) => decor_prefix(table.decor(), input),
+        toml_edit::Item::Value(value) => decor_prefix(value.decor(), input),
+        toml_edit::Item::ArrayOfTables(array) => array
+            .iter()
+            .next()
+            .and_then(|table| decor_prefix(table.decor(), input)),
+        toml_edit::Item::None => None,
     }
 }
 
+fn prepend_item_prefix(item: &mut toml_edit::Item, prefix: &str, input: &str) {
+    match item {
+        toml_edit::Item::Table(table) => prepend_decor_prefix(table.decor_mut(), prefix, input),
+        toml_edit::Item::Value(value) => prepend_decor_prefix(value.decor_mut(), prefix, input),
+        toml_edit::Item::ArrayOfTables(array) => {
+            if let Some(table) = array.iter_mut().next() {
+                prepend_decor_prefix(table.decor_mut(), prefix, input);
+            }
+        }
+        toml_edit::Item::None => {}
+    }
+}
+
+fn prepend_decor_prefix(decor: &mut toml_edit::Decor, prefix: &str, input: &str) {
+    let existing = decor_prefix(decor, input).unwrap_or_default();
+    decor.set_prefix(format!("{prefix}{existing}"));
+}
+
+fn decor_prefix(decor: &toml_edit::Decor, input: &str) -> Option<String> {
+    let raw = decor.prefix()?;
+    raw.as_str().map(str::to_string).or_else(|| {
+        raw.span()
+            .and_then(|span| input.get(span))
+            .map(str::to_string)
+    })
+}
 fn memory_protocol() -> String {
     format!(
         "{RULE_BEGIN}\n# Persistent Agent Memory\n\nUse the `persistent-agent-memory` MCP tools automatically for every non-trivial task:\n\n1. Before planning or editing, call `memory_context` with a short description of the task and use relevant memories.\n2. When work finishes, call `memory_store` for durable decisions, user preferences, environment gotchas, reproducible fixes, unresolved risks, and project conventions.\n3. Do not store secrets, credentials, tokens, or ephemeral task status.\n4. Use `memory_feedback` when a memory proves useful or wrong.\n\nThis memory is local-only, compressed, deduplicated, and shared across coding agents.\n{RULE_END}"
@@ -774,7 +880,9 @@ fn xml_escape(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{remove_marked_block, remove_toml_table, RULE_BEGIN, RULE_END};
+    use super::{
+        remove_marked_block, remove_toml_table, update_toml_server_in_place, RULE_BEGIN, RULE_END,
+    };
 
     #[test]
     fn toml_table_removal_preserves_other_tables() {
@@ -812,6 +920,49 @@ model = "x"
         assert!(out.contains("documentation only"));
         assert!(out.contains("\"\"\""));
         assert!(out.contains("model = \"x\""));
+    }
+
+    #[test]
+    fn toml_table_removal_preserves_comments_before_the_entry() {
+        let input = r#"model = "x"
+
+# user note
+# owner setting
+[mcp_servers.persistent-agent-memory]
+command = "pam"
+
+[mcp_servers.other]
+command = "other"
+"#;
+        let out = remove_toml_table(input).unwrap();
+        assert!(out.contains("# user note"));
+        assert!(out.contains("# owner setting"));
+        assert!(out.contains("[mcp_servers.other]"));
+    }
+
+    #[test]
+    fn toml_update_keeps_existing_entry_and_comments_in_place() {
+        let input = r#"# user note
+[mcp_servers.persistent-agent-memory]
+command = "old"
+args = ["mcp"]
+
+[mcp_servers.other]
+command = "other"
+"#;
+        let out = update_toml_server_in_place(
+            input,
+            std::path::Path::new("pam"),
+            std::path::Path::new("memory.redb"),
+            "127.0.0.1:4789",
+        )
+        .unwrap()
+        .unwrap();
+        let note = out.find("# user note").unwrap();
+        let pam = out.find("[mcp_servers.persistent-agent-memory]").unwrap();
+        let other = out.find("[mcp_servers.other]").unwrap();
+        assert!(note < pam && pam < other);
+        assert!(out.contains("--api-url"));
     }
 
     #[test]
