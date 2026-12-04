@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PAM — Persistent Agent Memory</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>
+    (() => {
+      let theme = 'light';
+      try {
+        theme = window.localStorage.getItem('pam_theme')
+          || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch (_) {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="icon-brain" viewBox="0 0 24 24"><path d="M9.2 3.5A3.2 3.2 0 0 0 6 6.7c0 .35-.03.7-.08 1.04A4.05 4.05 0 0 0 4 11.5c0 .96.34 1.84.9 2.53A4.1 4.1 0 0 0 6.8 20a4.02 4.02 0 0 0 4.2-3.7V6.7a3.2 3.2 0 0 0-1.8-3.2Zm5.6 0a3.2 3.2 0 0 1 3.2 3.2c0 .35.03.7.08 1.04A4.05 4.05 0 0 1 20 11.5c0 .96-.34 1.84-.9 2.53A4.1 4.1 0 0 1 17.2 20a4.02 4.02 0 0 1-4.2-3.7V6.7a3.2 3.2 0 0 1 1.8-3.2Z"/></symbol>
+    <symbol id="icon-vault" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 4v8h2v-3h4v3h2V8h-2v3H9V8H7Z"/></symbol>
+    <symbol id="icon-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 2 5 5v6c0 5 3.1 8.7 7 11 3.9-2.3 7-6 7-11V5l-7-3Zm-1.2 13.6-3-3 1.4-1.4 1.6 1.6 4-4 1.4 1.4-5.4 5.4Z"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.3 4.3 1.4-1.4-4.3-4.3A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></symbol>
+    <symbol id="icon-context" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 4v2h10V8H7Zm0 4v2h7v-2H7Zm0 4v2h10v-2H7Z"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24"><path d="M8 3h11a2 2 0 0 1 2 2v11h-2V5H8V3ZM5 7h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm0 2v11h11V9H5Z"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><svg><use href="#icon-brain"/></svg></div>
+        <div class="brand-text">
+          <h1>PAM</h1>
+          <p data-i18n="brandSubtitle">Persistent Agent Memory</p>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="Workspace">
+        <a href="#capture" class="nav-item"><svg><use href="#icon-plus"/></svg><span data-i18n="navCapture">Capture</span></a>
+        <a href="#memories" class="nav-item"><svg><use href="#icon-search"/></svg><span data-i18n="navMemories">Memories</span></a>
+      </nav>
+
+      <div class="side-section">
+        <div class="section-label" data-i18n="statusLabel">Status</div>
+        <div class="status-pill" id="health"><span></span>Connecting…</div>
+      </div>
+
+      <div class="side-section sidebar-stats">
+        <div class="section-label" data-i18n="statsLabel">Memory bank</div>
+        <div class="side-stat"><span data-i18n="statMemories">Memories</span><strong id="statMemories">–</strong></div>
+        <div class="side-stat"><span data-i18n="statTerms">Index terms</span><strong id="statTerms">–</strong></div>
+        <div class="side-stat"><span data-i18n="statCompression">Compression</span><strong id="statCompression">–</strong></div>
+        <div class="side-stat"><span data-i18n="statEvents">Audit events</span><strong id="statEvents">–</strong></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="section-label" data-i18n="languageLabel">Language</div>
+        <div class="language-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="en" class="active">EN</button>
+          <button type="button" data-lang="de">DE</button>
+        </div>
+        <div class="section-label theme-label" data-i18n="themeLabel">Theme</div>
+        <div class="theme-switch" role="group" aria-label="Theme">
+          <button type="button" data-theme-choice="light" data-i18n="light">Light</button>
+          <button type="button" data-theme-choice="dark" data-i18n="dark">Dark</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="content-header">
+        <div>
+          <p class="eyebrow" data-i18n="overline">Local-first memory infrastructure</p>
+          <h2 data-i18n="pageTitle">Memory</h2>
+          <p class="page-copy" data-i18n="pageSubtitle">Capture, retrieve and refine knowledge across every coding agent.</p>
+        </div>
+        <div class="header-actions">
+          <button class="secondary" id="optimizeBtn"><svg><use href="#icon-bolt"/></svg><span data-i18n="optimize">Optimize</span></button>
+          <a class="secondary" id="exportLink" href="/api/v1/export" download="pam-export.jsonl"><svg><use href="#icon-vault"/></svg><span data-i18n="export">Export</span></a>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <section class="panel capture-panel" id="capture">
+          <div class="panel-heading">
+            <div class="heading-icon"><svg><use href="#icon-plus"/></svg></div>
+            <div>
+              <h3 data-i18n="captureTitle">Capture memory</h3>
+              <p data-i18n="captureSubtitle">Deduplicated, compressed and indexed immediately.</p>
+            </div>
+          </div>
+          <form id="captureForm" method="post">
+            <label><span data-i18n="title">Title</span><input name="title" required data-i18n-placeholder="titlePlaceholder" placeholder="What should the agent know?"></label>
+            <label><span data-i18n="content">Content</span><textarea name="content" required rows="8" data-i18n-placeholder="contentPlaceholder" placeholder="Facts, decisions, preferences, debugging knowledge …"></textarea></label>
+            <div class="two-col">
+              <label><span data-i18n="agent">Agent</span><input name="agent" value="manual" required></label>
+              <label><span data-i18n="project">Project</span><input name="project" data-i18n-placeholder="optional" placeholder="optional"></label>
+            </div>
+            <div class="two-col">
+              <label><span data-i18n="kind">Kind</span><select name="kind"><option>note</option><option>fact</option><option>decision</option><option>procedure</option><option>transcript</option><option>warning</option></select></label>
+              <label><span data-i18n="tags">Tags</span><input name="tags" placeholder="rust, godot, setup"></label>
+            </div>
+            <button class="primary full" type="submit"><svg><use href="#icon-plus"/></svg><span data-i18n="save">Save memory</span></button>
+          </form>
+        </section>
+
+        <section class="panel memories-panel" id="memories">
+          <div class="panel-heading">
+            <div class="heading-icon"><svg><use href="#icon-search"/></svg></div>
+            <div>
+              <h3 data-i18n="searchTitle">Search and retrieve</h3>
+              <p data-i18n="searchSubtitle">Ranking combines matches, importance, recency and feedback.</p>
+            </div>
+          </div>
+          <form class="searchbar" id="searchForm">
+            <input id="searchInput" data-i18n-placeholder="searchPlaceholder" placeholder="Search memories…" autocomplete="off">
+            <button class="primary" type="submit"><svg><use href="#icon-search"/></svg><span data-i18n="search">Search</span></button>
+          </form>
+          <div class="context-builder">
+            <div class="context-copy">
+              <div class="section-label" data-i18n="contextLabel">Agent context loop</div>
+              <p data-i18n="contextHint">Build a compact memory pack for the current task and hand it back to any agent.</p>
+            </div>
+            <div class="context-actions">
+              <button class="secondary" id="contextBtn" type="button"><svg><use href="#icon-context"/></svg><span data-i18n="buildContext">Build context</span></button>
+              <button class="secondary" id="copyContextBtn" type="button" hidden><svg><use href="#icon-copy"/></svg><span data-i18n="copyContext">Copy</span></button>
+            </div>
+            <pre class="context-output" id="contextOutput" hidden></pre>
+          </div>
+          <div class="memory-list" id="memoryList"><div class="empty" data-i18n="emptyInitial">No search yet.</div></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

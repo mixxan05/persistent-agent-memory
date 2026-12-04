@@ -1,0 +1,5 @@
+/target
+*.redb
+*.redb.lock
+memory-export.jsonl
+/tmp
