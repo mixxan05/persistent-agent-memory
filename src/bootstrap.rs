@@ -715,6 +715,15 @@ fn files_equal(left: &Path, right: &Path) -> bool {
 }
 
 fn write_parented(path: &Path, content: String) -> Result<()> {
+    let resolved = if fs::symlink_metadata(path)
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    } else {
+        path.to_path_buf()
+    };
+    let path = resolved.as_path();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
