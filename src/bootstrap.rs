@@ -47,6 +47,15 @@ pub fn activate(
         target
     };
 
+    if let Some(running_db) = server_running_database(addr) {
+        if !same_memory_path(Path::new(&running_db), db) {
+            anyhow::bail!(
+                "PAM is already healthy on {addr} but uses database {running_db}, not {}",
+                db.display()
+            );
+        }
+    }
+
     let mut notes = Vec::new();
     let autostart_entry = if autostart {
         match enable_autostart(&binary, db, addr) {
